@@ -377,6 +377,19 @@ the `npm` GitHub environment requires approval, and the `v0.0.1` release ran end
 **Exit:** coverage at or above 90%, all security tests pass, and the example runs from
 the packed tarball.
 
+**Status: done (2026-12-22), released as 0.1.0.** 190 tests at 100% statement and branch
+coverage, including property tests against a reference model (planned for Phase 2, pulled
+forward). A mutation spot check (6 hand-made bugs in precedence, tenant checks, wildcard
+matching, role matching, and principal validation) was caught every time. The smoke test
+runs the real engine from the packed tarball. Decisions made during the phase:
+
+- Action names are lowercase only, so case variants cannot slip past a deny rule.
+- Unknown policy keys (`when`, `priority`, ...) are rejected, so a 0.2-style condition
+  never silently becomes an unconditional allow on 0.1.
+- Only own properties are read, each once (prototype pollution and getter tricks deny).
+- `ConfigurationError` replaces `TypeError` for bad options.
+- `authorize` is a readonly function property, so it can be destructured safely.
+
 ### Phase 2: v0.2.0 conditions and ABAC (week 2)
 
 - `when` conditions (sync and async), with `ConditionContext = { principal, resource, action, input }`
