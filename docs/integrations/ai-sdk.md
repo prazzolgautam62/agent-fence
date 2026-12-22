@@ -58,6 +58,18 @@ the SDK's execute options.
 from the tool input, which the model writes. Throw if the user is not signed in; the
 SDK reports a tool error and the tool does not run.
 
+**Typing tip.** TypeScript infers the argument types from the tool's schema. If you
+share a `resource` or `principal` function between tools, make it generic, or its
+parameter type replaces the schema's for that tool:
+
+```ts
+const resource = <T extends { employeeId: string }>(args: T) => employeeResource(args.employeeId);
+```
+
+A complete app is in [examples/hr-demo](../../examples/hr-demo): an HTTP API with two
+tenants, a scripted or real (Claude) agent, a manager approval queue, and an end-to-end
+test for each boundary.
+
 ## What the model sees
 
 When the call is allowed, the tool's output is your function's return value. Otherwise

@@ -229,7 +229,9 @@ Details and the reason-code table: [docs/policy-model.md](docs/policy-model.md).
 
 Runnable examples: [basic-typescript](examples/basic-typescript) (roles and tenants),
 [multi-tenant-saas](examples/multi-tenant-saas) (conditions, priorities, async lookups),
-and [hr-agent](examples/hr-agent) (an agent with approvals, attacks, and an audit log).
+[hr-agent](examples/hr-agent) (an agent with approvals, attacks, and an audit log), and
+[hr-demo](examples/hr-demo) (an HTTP API with an AI SDK agent, two tenants, a manager
+approval queue, and an end-to-end test per boundary).
 
 ## Compatibility
 
@@ -259,8 +261,8 @@ Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 | `0.3` | Durable approvals bound to the payload, audit events, guarded execution | Released |
 | `0.4` | MCP and Vercel AI SDK adapters | Released |
 
-Next: a demo app, an HR agent with two tenants, employee and manager roles, and manager
-approvals, run end to end.
+Next, toward 1.0: a stable API across two minor releases, and feedback from external
+users. Ideas and reports are welcome in the issues.
 
 The API may change between minor versions until 1.0. See [CHANGELOG.md](CHANGELOG.md).
 

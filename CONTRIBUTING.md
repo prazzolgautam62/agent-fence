@@ -28,7 +28,7 @@ That runs, in order:
 | `pnpm typecheck` | `tsc --noEmit` over source and tests |
 | `pnpm test:coverage` | Vitest unit, security, property, integration (MCP SDK v1 and v2, AI SDK v6 and v7), and type tests, with coverage thresholds |
 | `pnpm build` | Compiles `src/` to `dist/` |
-| `pnpm examples` | Type-checks and runs every example in `examples/` against the build |
+| `pnpm examples` | Type-checks and runs every example in `examples/` against the build, then runs their tests (the HR demo's end-to-end tests) |
 | `pnpm check:package` | `publint` and `attw` on the packed package |
 | `pnpm check:smoke` | Installs the packed tarball in a clean project, imports it from ESM and CommonJS, and runs the examples against it |
 | `pnpm check:readme` | Type-checks and runs the README code blocks marked `<!-- verified -->` against the packed tarball |

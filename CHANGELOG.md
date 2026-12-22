@@ -23,6 +23,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `{ status: "approval_pending", approvalId, expiresAt, message }`. Blocked calls return
   `{ status: "blocked", effect, reason, message }` with a fixed message per reason code.
 - `docs/integrations/mcp.md` and `docs/integrations/ai-sdk.md`.
+- `examples/hr-demo`: an HTTP API with an AI SDK agent (scripted, or Claude via
+  `@ai-sdk/anthropic`), two tenants, employee and manager roles, a manager approval
+  queue, an audit log, and an end-to-end test for each security boundary.
 
 The adapters do not import either SDK, so neither is a dependency or peer dependency.
 Integration tests run them against MCP SDK 1.32 and 2.6 and AI SDK 6.0 and 7.1.

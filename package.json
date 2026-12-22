@@ -70,7 +70,7 @@
     "check:package": "publint --strict && attw --pack . --profile esm-only",
     "check:smoke": "node tests/pack/smoke.mjs",
     "check:types": "node tests/pack/types.mjs",
-    "examples": "pnpm --filter \"./examples/*\" run typecheck && pnpm --filter \"./examples/*\" --workspace-concurrency=1 run start",
+    "examples": "pnpm --filter \"./examples/*\" run typecheck && pnpm --filter \"./examples/*\" --workspace-concurrency=1 run start && pnpm --filter \"./examples/*\" --workspace-concurrency=1 run --if-present test",
     "check": "pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run build && pnpm run examples && pnpm run check:package && pnpm run check:smoke && pnpm run check:readme",
     "prepublishOnly": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "mutation": "stryker run",

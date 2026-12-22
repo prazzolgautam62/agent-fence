@@ -57,6 +57,14 @@ The handler receives a deep-frozen copy of the authorized input and the SDK's se
 callback argument. TypeScript infers the argument and context types from your
 `inputSchema` and the SDK.
 
+**Typing tip.** TypeScript infers the argument types from the tool's schema. If you
+share a `resource` or `principal` function between tools, make it generic, or its
+parameter type replaces the schema's for that tool:
+
+```ts
+const resource = <T extends { employeeId: string }>(args: T) => employeeResource(args.employeeId);
+```
+
 ## Where the principal comes from
 
 The principal is the user the agent acts for. It must come from your auth layer, never

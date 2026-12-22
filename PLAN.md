@@ -535,6 +535,18 @@ in maintenance until about 2027-01, and that AI SDK v7 moved tool approval from
   Deny-by-default for agent tools, then (3) Cross-tenant isolation in AI SaaS, then (4)
   Binding approval to the exact payload, then (5) Testing security-critical TS libraries.
 
+**Status: done (2026-12-22), except the screen recording.** `examples/hr-demo` is an
+HTTP API (`node:http`, fake bearer tokens) with an AI SDK v7 agent whose three tools are
+wrapped with `guardToolExecute`. The scripted model maps fixed phrases to tool calls
+through the real `generateText` loop, so `demo.ts` and 15 end-to-end tests (one per
+boundary: authentication, ownership, roles, guardrail, tenant isolation, approval
+binding, single use, self-approval, approver role, prompt injection, audit) are
+deterministic and run in CI through `pnpm examples`. `AGENT_MODEL=claude` uses
+`claude-opus-5-6` through `@ai-sdk/anthropic`; it is type-checked but not run in CI.
+The sequence diagram is in the example's README, next to the trust-boundary diagram in
+`docs/concepts.md`. The five articles are drafts in `docs/articles/`. Recording the
+screen capture and publishing the articles are left to the maintainer.
+
 ### v1.0.0 gate
 
 The public API has been unchanged for 2+ minor releases. The security model,
