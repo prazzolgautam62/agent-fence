@@ -1,0 +1,43 @@
+name: Bug report
+description: A decision, error, or behavior that looks wrong (not a security vulnerability).
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If this bug could let a request through that should be denied, **do not file it here**.
+        Use [private vulnerability reporting](https://github.com/prazzolgautam62/agent-fence/security/advisories/new) instead.
+  - type: input
+    id: version
+    attributes:
+      label: agent-fence version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Runtime and TypeScript version
+      placeholder: "Node 24.13, TypeScript 6.0.3"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Policies, request, and code. Use fake identities only.
+      render: ts
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected decision or behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual decision or behavior
+    validations:
+      required: true

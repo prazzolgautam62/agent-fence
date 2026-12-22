@@ -1,0 +1,74 @@
+{
+  "name": "@prazzol/agent-fence",
+  "version": "0.0.1",
+  "description": "Typed, deny-by-default authorization, tenant isolation, and payload-bound human approval for AI agent tool calls.",
+  "keywords": [
+    "ai",
+    "agent",
+    "authorization",
+    "permissions",
+    "rbac",
+    "abac",
+    "multi-tenant",
+    "approval",
+    "human-in-the-loop",
+    "tool-calling",
+    "mcp",
+    "security"
+  ],
+  "homepage": "https://github.com/prazzolgautam62/agent-fence#readme",
+  "bugs": {
+    "url": "https://github.com/prazzolgautam62/agent-fence/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prazzolgautam62/agent-fence.git"
+  },
+  "license": "MIT",
+  "author": "Prajwal Gautam (https://github.com/prazzolgautam62)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
+    "build": "pnpm run clean && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check:package": "publint --strict && attw --pack . --profile esm-only",
+    "check:smoke": "node tests/pack/smoke.mjs",
+    "check:types": "node tests/pack/types.mjs",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run build && pnpm run check:package && pnpm run check:smoke",
+    "prepublishOnly": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "fast-check": "^5.0.1",
+    "publint": "^0.3.25",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}
