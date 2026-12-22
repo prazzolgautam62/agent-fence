@@ -26,7 +26,7 @@ That runs, in order:
 |---|---|
 | `pnpm lint` | ESLint with type-aware rules |
 | `pnpm typecheck` | `tsc --noEmit` over source and tests |
-| `pnpm test:coverage` | Vitest unit, security, and type tests, with coverage thresholds |
+| `pnpm test:coverage` | Vitest unit, security, property, integration (MCP SDK v1 and v2, AI SDK v6 and v7), and type tests, with coverage thresholds |
 | `pnpm build` | Compiles `src/` to `dist/` |
 | `pnpm examples` | Type-checks and runs every example in `examples/` against the build |
 | `pnpm check:package` | `publint` and `attw` on the packed package |

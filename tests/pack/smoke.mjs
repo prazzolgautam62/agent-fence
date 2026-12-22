@@ -10,6 +10,8 @@ const esm = `
 import assert from "node:assert/strict";
 import { ConditionError, ConfigurationError, createGuard, createPermissionEngine, isOwner, toPublicDecision } from ${name};
 import { createMemoryApprovalStore, createMemoryAuditSink, verifyApprovalStore } from ${JSON.stringify(pkg.name + "/testing")};
+import { guardMcpTool } from ${JSON.stringify(pkg.name + "/mcp")};
+import { guardToolExecute } from ${JSON.stringify(pkg.name + "/ai-sdk")};
 
 const engine = createPermissionEngine({
   policies: [
@@ -95,6 +97,25 @@ assert.equal(replay.decision.reason, "approval_consumed");
 assert.equal(runs, 0);
 assert.ok(audit.events().length > 0 && !JSON.stringify(audit.events()).includes('"total"'));
 await verifyApprovalStore(createMemoryApprovalStore);
+
+// Adapters: an MCP tool and an AI SDK execute function over the same guard.
+const toolOptions = {
+  guard,
+  action: "payroll.process",
+  principal: (context) => context.user,
+  resource: () => ({ type: "payroll", id: "2026_01", tenantId: "tenant_a" }),
+  input: ({ approvalId, ...rest }) => rest,
+  approvalId: (args) => args.approvalId,
+};
+const mcpTool = guardMcpTool(toolOptions, (input) => ({ content: [{ type: "text", text: String(input.total) }] }));
+const pending = await mcpTool({ total: 7 }, { user: finance });
+assert.equal(pending.isError, true);
+const { status, approvalId } = JSON.parse(pending.content[0].text);
+assert.equal(status, "approval_pending");
+await guard.decideApproval({ approvalId, approver: cfo, outcome: "approve" });
+assert.deepEqual(await mcpTool({ total: 7, approvalId }, { user: finance }), { content: [{ type: "text", text: "7" }] });
+const execute = guardToolExecute(toolOptions, (input) => ({ paid: input.total }));
+assert.equal((await execute({ total: 8 }, { toolCallId: "c1", user: finance })).status, "approval_pending");
 console.log("ESM import: ok");
 `;
 
@@ -102,6 +123,8 @@ const cjs = `
 const assert = require("node:assert/strict");
 const { createPermissionEngine, createGuard } = require(${name});
 const { createMemoryApprovalStore } = require(${JSON.stringify(pkg.name + "/testing")});
+assert.equal(typeof require(${JSON.stringify(pkg.name + "/mcp")}).guardMcpTool, "function");
+assert.equal(typeof require(${JSON.stringify(pkg.name + "/ai-sdk")}).guardToolExecute, "function");
 assert.equal(typeof createGuard, "function");
 assert.equal(typeof createMemoryApprovalStore, "function");
 const engine = createPermissionEngine({

@@ -23,6 +23,10 @@ export default defineConfig(
         tsconfigRootDir: import.meta.dirname,
       },
     },
+    rules: {
+      // `const { approvalId, ...rest } = args` is the idiomatic way to drop a field.
+      "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
+    },
   },
 
   // Library source: web-standard APIs only, so it runs on Node, Bun, Deno and edge runtimes.

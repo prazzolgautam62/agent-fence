@@ -19,11 +19,14 @@ import {
   type Decision,
   createGuard,
   type ExecuteResult,
+  type Guard,
   type Effect,
   type Policy,
   type ReasonCode,
 } from ${JSON.stringify(pkg.name)};
 import { createMemoryApprovalStore, createMemoryAuditSink, fakePrincipal } from ${JSON.stringify(pkg.name + "/testing")};
+import { guardMcpTool, type McpBlockedResult } from ${JSON.stringify(pkg.name + "/mcp")};
+import { guardToolExecute, type ToolCallBlocked, type ToolExecuteOptions } from ${JSON.stringify(pkg.name + "/ai-sdk")};
 
 const policies: Policy[] = [
   { id: "hr-read", action: "employee.read", effect: "allow", roles: ["hr"] },
@@ -68,6 +71,30 @@ export async function guarded(): Promise<ExecuteResult<number>> {
     },
     run: (input) => input.total,
   });
+}
+
+interface Extra {
+  readonly authInfo?: { readonly clientId: string };
+}
+
+export function tools(guard: Guard) {
+  const mcp: (args: { path: string; approvalId?: string }, extra: Extra) => Promise<{ content: { type: "text"; text: string }[] } | McpBlockedResult> =
+    guardMcpTool(
+      {
+        guard,
+        action: "file.delete",
+        principal: (extra: Extra) => fakePrincipal({ id: extra.authInfo?.clientId ?? "anonymous" }),
+        resource: (args: { path: string; approvalId?: string }) => ({ type: "file", id: args.path, tenantId: "tenant_test" }),
+        input: ({ approvalId, ...rest }) => rest,
+        approvalId: (args) => args.approvalId,
+      },
+      (input) => ({ content: [{ type: "text" as const, text: input.path }] }),
+    );
+  const execute: (args: { id: string }, options: ToolExecuteOptions) => Promise<{ id: string } | ToolCallBlocked> = guardToolExecute(
+    { guard, action: "a.b", principal: () => fakePrincipal(), resource: (args: { id: string }) => ({ type: "t", id: args.id }) },
+    (input) => ({ id: input.id }),
+  );
+  return { mcp, execute };
 }
 
 export function isConfigError(error: unknown): number | undefined {

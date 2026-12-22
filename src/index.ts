@@ -1,5 +1,11 @@
 export { createPermissionEngine } from "./engine.js";
 export { createGuard } from "./guard.js";
+export {
+  guardToolCall,
+  type ToolCallBlocked,
+  type ToolCallOptions,
+  type ToolCallOutcome,
+} from "./tool-call.js";
 export { toPublicDecision } from "./decision.js";
 export { isOwner } from "./conditions.js";
 export {

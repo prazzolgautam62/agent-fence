@@ -15,7 +15,11 @@
     "src/config.ts",
     "src/conditions.ts",
     "src/action.ts",
-    "src/snapshot.ts"
+    "src/snapshot.ts",
+    "src/tool-call.ts",
+    "src/tool-adapter.ts",
+    "src/mcp/index.ts",
+    "src/ai-sdk/index.ts"
   ],
   "coverageAnalysis": "perTest",
   "reporters": [

@@ -6,6 +6,27 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+### Added
+
+- `@prazzol/agent-fence/mcp`: `guardMcpTool(options, handler)` wraps an MCP tool
+  handler for `McpServer.registerTool`. Works with the MCP TypeScript SDK v1
+  (`@modelcontextprotocol/sdk`) and v2 (`@modelcontextprotocol/server`). A call that
+  does not run returns an error result whose text is a `ToolCallBlocked` JSON object.
+- `@prazzol/agent-fence/ai-sdk`: `guardToolExecute(options, execute)` wraps the
+  `execute` function of a Vercel AI SDK `tool()`, for `ai` v6 and v7. A call that does
+  not run returns a `ToolCallBlocked` object as the tool output.
+- `guardToolCall(guard, { request, approvalId, run })` in the main entry point, the
+  framework-neutral core of both adapters: like `guard.execute`, but when a call needs
+  approval and no approval id is given, it requests one and returns
+  `{ status: "approval_pending", approvalId, expiresAt, message }`. Blocked calls return
+  `{ status: "blocked", effect, reason, message }` with a fixed message per reason code.
+- `docs/integrations/mcp.md` and `docs/integrations/ai-sdk.md`.
+
+The adapters do not import either SDK, so neither is a dependency or peer dependency.
+Integration tests run them against MCP SDK 1.32 and 2.6 and AI SDK 6.0 and 7.1.
+
 ## [0.3.1] - 2026-12-22
 
 ### Added
@@ -153,7 +174,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `createPermissionEngine()` placeholder. It validates its options and **denies every
   request**. Policy evaluation arrives in 0.1.0.
 
-[Unreleased]: https://github.com/prazzolgautam62/agent-fence/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/prazzolgautam62/agent-fence/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/prazzolgautam62/agent-fence/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/prazzolgautam62/agent-fence/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/prazzolgautam62/agent-fence/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/prazzolgautam62/agent-fence/compare/v0.1.0...v0.2.0

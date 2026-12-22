@@ -501,6 +501,27 @@ before `Number.isFinite`) or log-message wording.
 - Integration tests against the pinned supported SDK versions, run in a CI matrix
 - `docs/integrations/*`. Release `v0.4.0`.
 
+**Status: done (2026-12-22), released as 0.4.0.** Research on 2026-12-22 found that MCP
+SDK v2 (`@modelcontextprotocol/server` 2.6) is now the recommended line, with v1 (1.32)
+in maintenance until about 2027-01, and that AI SDK v7 moved tool approval from
+`tool({ needsApproval })` to `generateText({ toolApproval })`. Decisions:
+
+- Both adapters are structural: they import neither SDK, so they work with MCP SDK v1
+  and v2 and AI SDK v6 and v7 with no dependency or peer dependency. Integration tests
+  run the full approval loop against all four, in one test run instead of a CI matrix.
+- The shared core is `guardToolCall` in the main entry point, so other frameworks can be
+  adapted the same way.
+- The AI SDK adapter does **not** map onto the SDK's native tool approval. There the
+  person in the chat approves, who is usually the requester, which the guard forbids.
+  Policy approvals stay in the approval store and are decided by an approver through
+  `guard.decideApproval`. The SDK's approval can still be used as a separate user
+  confirmation; the docs say so.
+- The agent passes the approval id back as an optional tool argument, which `input`
+  leaves out so the approved input and the retried input match. The id is untrusted and
+  checked like any other.
+- MCP results for calls that did not run set `isError: true`, so tools with an
+  `outputSchema` do not fail validation on a pending result.
+
 ### Phase 6: Portfolio (in parallel with Phases 4–5)
 
 - **HR demo:** a small HTTP server with fake auth (2 tenants; employee and manager

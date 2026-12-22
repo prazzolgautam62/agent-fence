@@ -14,7 +14,13 @@ if (blocks.length === 0) throw new Error("No verified blocks found in README.md"
 /** Removes whitespace and normalizes quotes, so util.inspect output compares with JSON-ish comments. */
 const normalize = (text) => text.replace(/'/g, '"').replace(/\s+/g, "");
 
-const { dir, cleanup } = installPackedPackage(["typescript@~6.0.3", "@types/node@22"]);
+const { dir, cleanup } = installPackedPackage([
+  "typescript@~6.0.3",
+  "@types/node@22",
+  // For the MCP example.
+  "@modelcontextprotocol/server@2.6.0",
+  "zod@4.6.7",
+]);
 try {
   const files = blocks.map((code, index) => {
     const file = `block${String(index + 1)}.ts`;
