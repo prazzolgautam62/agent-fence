@@ -11,6 +11,10 @@ A prompt is not a security boundary. agent-fence lets your server decide, before
 tool runs, whether **this** user may do **this** action to **this** resource in **this**
 tenant, and makes an approved call run **exactly once, exactly as approved**.
 
+![The HR demo: an AI agent's tool calls allowed, denied, and approved by agent-fence](docs/media/hr-demo.gif)
+
+The [HR demo](examples/hr-demo) above, as a [2-minute video](https://github.com/prazzolgautam62/agent-fence/releases/download/v0.4.0/agent-fence-hr-demo.mp4).
+
 ## Quick start
 
 ```bash

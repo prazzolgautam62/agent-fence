@@ -38,7 +38,7 @@ slow for every pull request, so it runs before releases.
 
 ## 5. Type tests
 
-`expectTypeOf` tests pin the public types: inference of tool arguments from a schema,
+`expectTypeOf` tests pin the public types: inference of tool arguments from the adapter options,
 narrowing of result unions, `@ts-expect-error` on invalid policies. A type regression is
 an API break even if the runtime is fine.
 

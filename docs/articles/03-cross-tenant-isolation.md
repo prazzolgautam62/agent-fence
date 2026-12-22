@@ -36,8 +36,9 @@ tenant empty.
   tenant, so allowed". Map it to a tenant nobody belongs to, or deny.
 - **Side stores are not scoped.** Approvals, caches, and audit logs need the tenant too.
   An approval id from tenant A must not be found, let alone used, from tenant B. In
-  agent-fence the approval store contract takes `tenantId` on every read and write, and
-  `verifyApprovalStore` checks that your implementation honors it.
+  agent-fence the approval store contract takes `tenantId` on every read and write
+  (`get(id, tenantId)`, `transition(id, tenantId, ...)`), so a lookup from the wrong
+  tenant finds nothing.
 - **Error messages leak.** "Employee 42 belongs to Globex" is a cross-tenant disclosure.
   Return the reason code only.
 

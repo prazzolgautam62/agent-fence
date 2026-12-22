@@ -4,6 +4,9 @@ Drafts for a short series, one per release. They are written to stand alone (eac
 works without the library), with agent-fence as the worked example. Edit freely before
 publishing; code samples follow the current API.
 
+All five are posted to dev.to as unpublished drafts, in the series "Securing AI agent
+tools". Links to the repository replace the relative links there.
+
 | # | Title | Pairs with |
 |---|---|---|
 | 1 | [Prompts are not authorization boundaries](01-prompts-are-not-boundaries.md) | 0.1 |

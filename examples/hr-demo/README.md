@@ -4,6 +4,10 @@ A small HR API with an AI assistant. Employees ask the assistant for their leave
 and request leave, and managers approve requests. The agent runs on the
 [Vercel AI SDK](https://ai-sdk.dev); every tool call goes through agent-fence.
 
+![The demo walkthrough: denials, an approval, a changed payload, and a replay](../../docs/media/hr-demo.gif)
+
+A [2-minute video](https://github.com/prazzolgautam62/agent-fence/releases/download/v0.4.0/agent-fence-hr-demo.mp4) of `node demo.ts`, with captions.
+
 It shows each boundary the library enforces, end to end over HTTP:
 
 | Boundary | What happens |
