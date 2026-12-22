@@ -3,6 +3,9 @@ import type { AuditEvent, AuditSink } from "../../src/index.js";
 import { createMemoryAuditSink } from "../../src/testing/index.js";
 import { cfo, hr, payrollRequest, setup, START } from "../approval-fixtures.js";
 import { request, TENANT_A } from "../fixtures.js";
+import { trackUnhandledRejections } from "../unhandled.js";
+
+const unhandled = trackUnhandledRejections();
 
 const SECRET = "salary: 123456";
 
@@ -46,6 +49,19 @@ describe("audit events", () => {
       effect: "allow",
       reason: "allowed_by_approval",
     });
+    expect(events[4]).toEqual({
+      ...common,
+      eventId: expect.any(String) as string,
+      type: "execution.succeeded",
+      operation: "execute",
+      time: START,
+      principalId: "fin_1",
+      approvalId,
+      inputHash: events[3]?.inputHash,
+    });
+    // The same input gives the same hash in every event about it.
+    expect(events[0]?.inputHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(new Set([events[0], events[1], events[3]].map((event) => event?.inputHash)).size).toBe(1);
     for (const event of events) {
       expect(Object.isFrozen(event)).toBe(true);
       expect(event.time).toBe(START);
@@ -87,6 +103,20 @@ describe("audit events", () => {
       effect: "deny",
       reason: "approver_not_authorized",
       approvalId,
+    });
+  });
+
+  it("records refused cancellations with the actor and the approval", async () => {
+    const helpers = setup();
+    const created = await helpers.guard.requestApproval(payrollRequest());
+    const approvalId = created.status === "pending" ? created.approvalId : "";
+    await helpers.guard.cancelApproval({ approvalId, principal: hr });
+    expect(helpers.audit.events().at(-1)).toMatchObject({
+      type: "decision",
+      operation: "cancelApproval",
+      principalId: "hr_1",
+      approvalId,
+      reason: "approver_not_authorized",
     });
   });
 
@@ -226,5 +256,7 @@ describe("audit failures", () => {
       const result = await guard.execute({ request: request({ principal: hr }), run: vi.fn() });
       expect(result.decision.reason).toBe("audit_failed");
     }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(unhandled()).toEqual([]);
   });
 });

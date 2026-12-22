@@ -41,10 +41,12 @@ describe("createGuard validation", () => {
   it.each([
     ["no options", undefined, /options object/],
     ["an array", [], /options object/],
-    ["an unknown option", { engine, approvals: store, store }, /Unknown guard option "store"/],
+    ["an unknown option", { engine, approvals: store, store }, /Unknown guard option "store"\. Supported options: engine, approvals, audit/],
     ["no engine", { approvals: store }, /createPermissionEngine/],
     ["a look-alike engine", { engine: { authorize: engine.authorize }, approvals: store }, /createPermissionEngine/],
     ["a store without transition", { engine, approvals: { create: () => Promise.resolve(), get: () => Promise.resolve(undefined) } }, /create, get, and transition/],
+    ["a store without create", { engine, approvals: { get: () => Promise.resolve(undefined), transition: () => Promise.resolve(false) } }, /create, get, and transition/],
+    ["a store without get", { engine, approvals: { create: () => Promise.resolve(), transition: () => Promise.resolve(false) } }, /create, get, and transition/],
     ["a store that is not an object", { engine, approvals: "postgres" }, /create, get, and transition/],
     ["an audit sink without write", { engine, approvals: store, audit: {} }, /write function/],
     ["an audit sink that is a function", { engine, approvals: store, audit: () => undefined }, /write function/],
@@ -58,6 +60,7 @@ describe("createGuard validation", () => {
 
   it("requires a store when a policy requires approval", () => {
     expect(create({ engine })).toThrow(/needs an "approvals" store/);
+    expect(create({ engine })).toThrow(expect.objectContaining({ policyId: "payroll-approval" }) as Error);
   });
 
   it("requires approval settings on every require_approval policy", () => {

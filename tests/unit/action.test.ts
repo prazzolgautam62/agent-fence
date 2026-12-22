@@ -38,6 +38,8 @@ describe("isValidAction", () => {
 
   it("accepts an action at the maximum length", () => {
     expect(isValidAction("a".repeat(MAX_ACTION_LENGTH))).toBe(true);
+    expect(isValidActionPattern(`${"a".repeat(MAX_ACTION_LENGTH - 2)}.*`)).toBe(true);
+    expect(isValidActionPattern(`${"a".repeat(MAX_ACTION_LENGTH - 1)}.*`)).toBe(false);
   });
 });
 

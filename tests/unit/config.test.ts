@@ -182,3 +182,35 @@ describe("condition options", () => {
     expectConfigError({ policies: [], onConditionError: "console.error" }, /onConditionError/);
   });
 });
+
+describe("error messages and boundaries", () => {
+  function messageOf(options: unknown): string {
+    try {
+      createPermissionEngine(options as PermissionEngineOptions);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    throw new Error("expected a ConfigurationError");
+  }
+
+  it("lists the supported options and keys", () => {
+    expect(messageOf({ policies: [], extra: 1 })).toMatch(/Supported options: policies, globalResourceTypes/);
+    expect(messageOf({ policies: [{ ...policy({ id: "p" }), extra: 1 }] })).toMatch(/supports only id, action, effect/);
+    expect(
+      messageOf({
+        policies: [{ id: "p", action: "a.b", effect: "require_approval", roles: ["r"], approval: { approverRoles: ["m"], x: 1 } }],
+      }),
+    ).toMatch(/Supported: approverRoles, ttlMs/);
+  });
+
+  it("quotes an invalid action string and names the type of anything else", () => {
+    expect(messageOf({ policies: [policy({ id: "p", action: "Bad.Action" })] })).toMatch(/invalid action "Bad\.Action"/);
+    expect(messageOf({ policies: [{ ...policy({ id: "p" }), action: 42 }] })).toMatch(/invalid action \(number\)/);
+    expect(messageOf({ policies: [{ ...policy({ id: "p" }), action: null }] })).toMatch(/invalid action \(null\)/);
+  });
+
+  it("accepts the largest timer delay and rejects one more", () => {
+    expect(() => createPermissionEngine({ policies: [], conditionTimeoutMs: 2_147_483_647 })).not.toThrow();
+    expect(() => createPermissionEngine({ policies: [], conditionTimeoutMs: 2_147_483_648 })).toThrow(ConfigurationError);
+  });
+});

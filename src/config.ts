@@ -222,8 +222,8 @@ function compilePolicy(value: unknown, index: number, seenIds: Set<string>): Com
     effect,
     matcher: Object.freeze(compileActionPattern(action)),
     roles,
-    // Normalize -0 so it groups with 0.
-    priority: priority === 0 ? 0 : priority,
+    // -0 groups with 0: Set and === treat them as equal.
+    priority,
     when: when as Condition | undefined,
     approval,
     decision: Object.freeze({ effect, reason: REASON_FOR_EFFECT[effect], policyId: id }),

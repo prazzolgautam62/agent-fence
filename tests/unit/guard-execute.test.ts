@@ -251,9 +251,16 @@ describe("execute: blocked requests", () => {
     ["no options", undefined],
     ["no run function", { request: request() }],
     ["a run that is not a function", { request: request(), run: "go" }],
-  ])("throws a TypeError for %s", async (_label, options) => {
+  ])("throws a TypeError for %s, before authorizing anything", async (_label, options) => {
+    const { guard, audit } = setup();
+    await expect(guard.execute(options as never)).rejects.toThrow(/requires an options object with a run function/);
+    expect(audit.events()).toEqual([]);
+  });
+
+  it("leaves policyId out of decisions that no policy made", async () => {
     const { guard } = setup();
-    await expect(guard.execute(options as never)).rejects.toThrow(TypeError);
+    const result = await guard.execute({ request: rawRequest(null), run: vi.fn() });
+    expect(Object.keys(result.decision)).toEqual(["effect", "reason"]);
   });
 });
 

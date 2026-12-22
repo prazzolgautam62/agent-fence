@@ -8,6 +8,9 @@ import {
   type Policy,
 } from "../../src/index.js";
 import { principal, rawRequest, request, resource } from "../fixtures.js";
+import { trackUnhandledRejections } from "../unhandled.js";
+
+const unhandled = trackUnhandledRejections();
 
 function engineWith(policies: Policy[], options: Partial<PermissionEngineOptions> = {}) {
   return createPermissionEngine({ policies, ...options });
@@ -132,7 +135,8 @@ describe("condition timeout", () => {
       { conditionTimeoutMs: 5 },
     );
     await expect(engine.authorize(request())).resolves.toMatchObject({ reason: "policy_error" });
-    await sleep(60); // Vitest fails the run if the late rejection is unhandled.
+    await sleep(60);
+    expect(unhandled()).toEqual([]);
   });
 
   it("does not apply the timeout to sync conditions", async () => {
@@ -157,6 +161,7 @@ describe("onConditionError", () => {
     });
     await expect(engine.authorize(request())).resolves.toMatchObject({ reason: "policy_error" });
     await sleep(5);
+    expect(unhandled()).toEqual([]);
   });
 });
 
@@ -263,6 +268,27 @@ describe("condition context", () => {
     });
     expect(captured && "attributes" in captured.principal).toBe(false);
     expect(captured && "tenantId" in captured.resource).toBe(false);
+    expect(captured && "attributes" in captured.resource).toBe(false);
+  });
+
+  it("reports null and other non-thenable results as invalid", async () => {
+    for (const value of [null, () => true, { then: "not a function" }]) {
+      const onConditionError = vi.fn();
+      const engine = engineWith([allowWhen(() => value as unknown as boolean)], { onConditionError });
+      await expect(engine.authorize(request())).resolves.toMatchObject({ reason: "policy_error" });
+      expect((onConditionError.mock.calls[0]?.[0] as ConditionError).failure).toBe("invalid_result");
+    }
+  });
+
+  it("cancels the timeout timer once an async condition settles", async () => {
+    vi.useFakeTimers();
+    try {
+      const engine = engineWith([allowWhen(() => Promise.resolve(true))], { conditionTimeoutMs: 60_000 });
+      await expect(engine.authorize(request())).resolves.toMatchObject({ effect: "allow" });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is a frozen deep copy", async () => {

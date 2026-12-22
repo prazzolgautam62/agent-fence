@@ -1,8 +1,8 @@
 // Installs the packed tarball into a clean project and runs it from ESM and CommonJS.
 // Usage: node tests/pack/smoke.mjs   (after `pnpm build`)
-import { writeFileSync } from "node:fs";
+import { copyFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { installPackedPackage, pkg, run } from "./pack.mjs";
+import { installPackedPackage, pkg, root, run } from "./pack.mjs";
 
 const name = JSON.stringify(pkg.name);
 
@@ -129,6 +129,18 @@ try {
   writeFileSync(join(dir, "cjs.cjs"), cjs);
   run(process.execPath, ["esm.mjs"], dir);
   run(process.execPath, ["cjs.cjs"], dir);
+
+  // The examples are TypeScript; run them with Node's type stripping where available.
+  if (process.features.typescript) {
+    for (const example of readdirSync(join(root, "examples"))) {
+      const file = `example-${example}.ts`;
+      copyFileSync(join(root, "examples", example, "index.ts"), join(dir, file));
+      run(process.execPath, [file], dir);
+      console.log(`Example ${example}: ok`);
+    }
+  } else {
+    console.log("Skipping examples: this Node.js version cannot run TypeScript directly.");
+  }
   console.log(`Smoke test passed for ${pkg.name}@${pkg.version} on Node ${process.version}`);
 } finally {
   cleanup();

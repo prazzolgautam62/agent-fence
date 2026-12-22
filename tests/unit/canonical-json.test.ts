@@ -94,6 +94,7 @@ describe("canonicalize: rejects values that are not plain JSON data", () => {
     ["a class instance", new Point()],
     ["an Array subclass", List.from([1])],
     ["a cycle", cyclic],
+    ["a cycle through an array", [cyclic]],
     ["a sparse array", sparse],
     ["an array with extra properties", withExtra],
     ["a getter", withGetter],
@@ -112,6 +113,16 @@ describe("canonicalize: rejects values that are not plain JSON data", () => {
     for (let index = 0; index < MAX_DEPTH; index++) fits = [fits];
     expect(() => canonicalize(fits)).not.toThrow();
     expect(() => canonicalize({ deeper: fits })).toThrow(/nesting/);
+  });
+
+  it("names the problem for a cycle", () => {
+    expect(() => canonicalize(cyclic)).toThrow(/cyclic/);
+  });
+
+  it(`accepts exactly ${String(MAX_VALUES)} values and rejects one more`, () => {
+    const fits = new Array<number>(MAX_VALUES - 1).fill(0); // plus the array itself
+    expect(canonicalize(fits).length).toBe(2 * (MAX_VALUES - 1) + 1);
+    expect(() => canonicalize([...fits, 0])).toThrow(/more than/);
   });
 
   it("stops shared-reference blowups at the value budget", () => {

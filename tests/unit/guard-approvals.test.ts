@@ -201,6 +201,27 @@ describe("decideApproval", () => {
     expect(result.status === "refused" && result.decision.reason).toBe("approver_not_authorized");
   });
 
+  it("refuses when the record's policy id now names a policy without approval settings", async () => {
+    const store = createMemoryApprovalStore();
+    const before = createGuard({ engine: createPermissionEngine({ policies: approvalPolicies }), approvals: store, newId: () => "a1" });
+    await before.requestApproval(payrollRequest());
+    const reused = createPermissionEngine({
+      policies: [{ id: "payroll-approval", action: "payroll.run", effect: "allow", roles: ["finance"] }],
+    });
+    const after = createGuard({ engine: reused, approvals: store });
+    const result = await after.decideApproval({ approvalId: "a1", approver: cfo, outcome: "approve" });
+    expect(result.status === "refused" && result.decision.reason).toBe("approver_not_authorized");
+  });
+
+  it("refuses to decide an approved request again, even after it expired", async () => {
+    const helpers = setup();
+    const approvalId = await helpers.approved();
+    helpers.advance(TTL_MS * 2);
+    const result = await helpers.guard.decideApproval({ approvalId, approver: cfo, outcome: "reject" });
+    expect(result.status === "refused" && result.decision.reason).toBe("approval_not_pending");
+    expect(helpers.store.records()[0]?.status).toBe("approved");
+  });
+
   it("refuses when the record's policy no longer exists", async () => {
     const store = createMemoryApprovalStore();
     const before = createGuard({ engine: createPermissionEngine({ policies: approvalPolicies }), approvals: store, newId: () => "a1" });

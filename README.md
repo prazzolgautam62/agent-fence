@@ -7,166 +7,184 @@
 [![CI](https://github.com/prazzolgautam62/agent-fence/actions/workflows/ci.yml/badge.svg)](https://github.com/prazzolgautam62/agent-fence/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> [!NOTE]
-> **0.x: early release.** Policy evaluation, roles, tenant isolation, conditions,
-> priorities, durable approvals, guarded execution, and audit events work and are
-> tested. The API may change between minor versions until 1.0.
+A prompt is not a security boundary. agent-fence lets your server decide, before any
+tool runs, whether **this** user may do **this** action to **this** resource in **this**
+tenant, and makes an approved call run **exactly once, exactly as approved**.
 
-Not affiliated with the AgentFence security scanner (`agentfence` on npm).
-
-## Why
-
-AI agents call tools that read records, send messages, and move money. A prompt is not
-a security boundary. agent-fence lets your server make an explicit, testable decision
-before any tool runs:
-
-- **Who** is asking (a trusted principal from your own auth, never from the model)
-- **What** they want to do, and **to which resource** in **which tenant**
-- Whether it is **allowed**, **denied**, or **needs approval** from a trusted person
-- **Why**, as a stable reason code you can log and test
-
-## Install
+## Quick start
 
 ```bash
 npm install @prazzol/agent-fence
-# or: pnpm add @prazzol/agent-fence
 ```
 
-## Usage
-
+<!-- verified: tests/pack/readme.mjs type-checks and runs this block against the packed package -->
 ```ts
 import { createPermissionEngine, toPublicDecision } from "@prazzol/agent-fence";
 
-const permissions = createPermissionEngine({
+const engine = createPermissionEngine({
   policies: [
-    { id: "hr-read", action: "employee.read", effect: "allow", roles: ["admin", "hr"] },
-    { id: "no-delete", action: "employee.delete", effect: "deny", roles: ["employee"] },
+    { id: "hr-reads-employees", action: "employee.read", effect: "allow", roles: ["hr"] },
+    { id: "nobody-deletes", action: "employee.delete", effect: "deny", roles: "*" },
+  ],
+});
+
+// principal: from YOUR auth. resource: from YOUR database. input: from the model (untrusted).
+const decision = await engine.authorize({
+  action: "employee.read",
+  principal: { id: "u_1", tenantId: "acme", roles: ["hr"] },
+  resource: { type: "employee", id: "e_42", tenantId: "acme" },
+  input: { fields: ["name", "title"] },
+});
+console.log(decision); // { effect: "allow", reason: "allowed_by_policy", policyId: "hr-reads-employees" }
+
+const crossTenant = await engine.authorize({
+  action: "employee.read",
+  principal: { id: "u_1", tenantId: "acme", roles: ["hr"] },
+  resource: { type: "employee", id: "e_7", tenantId: "globex" },
+});
+console.log(toPublicDecision(crossTenant)); // { effect: "deny", reason: "tenant_mismatch" }
+```
+
+Anything no policy allows is denied. Every decision has a stable reason code you can
+log, test, and show to the model.
+
+## Features
+
+- **Deny by default, fail closed.** Missing identity, malformed requests, and failing
+  conditions all deny. `authorize()` never throws.
+- **Tenant isolation first.** Cross-tenant requests are denied before any policy runs.
+- **Roles, conditions, and priorities.** RBAC, attribute checks such as ownership
+  (`isOwner`), async conditions with timeouts, and guardrails that nothing overrides.
+- **Payload-bound approvals.** `require_approval` becomes a durable request. The
+  approval is bound to a hash of the exact call, expires, runs once, and can never be
+  granted by the requester.
+- **Guarded execution and audit.** The tool runs only after re-authorization and a
+  successful audit write, with a frozen copy of the approved input.
+- **Small and portable.** Zero runtime dependencies, ESM, web-standard APIs only (Node,
+  Bun, Deno, edge). Strict TypeScript types.
+
+## Approvals and guarded execution
+
+<!-- verified: tests/pack/readme.mjs type-checks and runs this block against the packed package -->
+```ts
+import { createGuard, createPermissionEngine } from "@prazzol/agent-fence";
+import { createMemoryApprovalStore, createMemoryAuditSink } from "@prazzol/agent-fence/testing";
+
+const engine = createPermissionEngine({
+  policies: [
     {
-      id: "payroll",
-      action: "payroll.process",
+      id: "payroll-needs-cfo",
+      action: "payroll.run",
       effect: "require_approval",
       roles: ["finance"],
-      approval: { approverRoles: ["cfo"] },
+      approval: { approverRoles: ["cfo"], ttlMs: 4 * 60 * 60 * 1000 },
     },
   ],
 });
+// In production, pass your own database-backed store and audit sink.
+const guard = createGuard({ engine, approvals: createMemoryApprovalStore(), audit: createMemoryAuditSink() });
 
-const decision = await permissions.authorize({
-  action: "payroll.process",
-  principal: { id: "user_123", roles: ["finance"], tenantId: "company_001" }, // from your session
-  resource: { type: "payroll", id: "payroll_2026_12", tenantId: "company_001" }, // from your database
-  input: toolArguments, // untrusted model output; only conditions see it
-});
-// => { effect: "require_approval", reason: "approval_required", policyId: "payroll" }
+const request = {
+  action: "payroll.run",
+  principal: { id: "fin_1", tenantId: "acme", roles: ["finance"] },
+  resource: { type: "payroll", id: "2026_12", tenantId: "acme" },
+  input: { month: "2026-12" },
+};
 
-if (decision.effect === "allow") {
-  // Run the tool.
-} else if (decision.effect === "require_approval") {
-  // Create an approval request. Do not run the tool yet.
-} else {
-  // Refuse. Tell the model only the effect and reason code, never the policy id.
-  const reply = toPublicDecision(decision); // { effect: "deny", reason: "..." }
-}
+// 1. The tool handler asks for approval. Nothing runs yet.
+const pending = await guard.requestApproval(request);
+const approvalId = pending.status === "pending" ? pending.approvalId : "";
+
+// 2. The CFO approves in your app (their identity comes from their session).
+const cfo = { id: "cfo_1", tenantId: "acme", roles: ["cfo"] };
+await guard.decideApproval({ approvalId, approver: cfo, outcome: "approve" });
+
+// 3. The approved call runs once. A changed payload or a replay is refused.
+const result = await guard.execute({ request, approvalId, run: (input) => `payroll run for ${input.month}` });
+console.log(result.status); // "executed"
+
+const replay = await guard.execute({ request, approvalId, run: () => "again" });
+console.log(replay.status === "blocked" && replay.decision.reason); // "approval_consumed"
 ```
 
-### Conditions and priorities
+You provide the approval store (any database) and the audit sink (any log pipeline).
+[docs/approvals.md](docs/approvals.md) has the store contract, reference PostgreSQL
+code, and `verifyApprovalStore` to test yours.
 
+## Conditions and priorities
+
+<!-- verified: tests/pack/readme.mjs type-checks and runs this block against the packed package -->
 ```ts
 import { createPermissionEngine, isOwner } from "@prazzol/agent-fence";
 
-const permissions = createPermissionEngine({
+/** Reads a refund amount from untrusted tool input; NaN if there is none. */
+const amountOf = (input: unknown): number =>
+  typeof input === "object" && input !== null ? Number((input as { amount?: unknown }).amount) : Number.NaN;
+
+const engine = createPermissionEngine({
   policies: [
-    // Guardrail: nothing below can override it.
-    { id: "suspended", action: "*", effect: "deny", roles: "*", priority: 100,
-      when: ({ principal }) => principal.attributes?.["suspended"] === true },
-
+    // Guardrail: priority 100 beats every default-priority allow.
+    {
+      id: "suspended",
+      action: "*",
+      effect: "deny",
+      roles: "*",
+      priority: 100,
+      when: ({ principal }) => principal.attributes?.["suspended"] === true,
+    },
     // Ownership: customers read only their own tickets.
-    { id: "own-tickets", action: "ticket.read", effect: "allow", roles: ["customer"],
-      when: isOwner("customerId") },
-
+    { id: "own-tickets", action: "ticket.read", effect: "allow", roles: ["customer"], when: isOwner("customerId") },
     // Limits from untrusted input are fine; identity from input never is.
-    { id: "small-refunds", action: "refund.create", effect: "allow", roles: ["agent"],
-      when: ({ input }) => typeof (input as { amount?: unknown })?.amount === "number"
-        && (input as { amount: number }).amount <= 100 },
-
-    // Async conditions are supported and time out (deny) after conditionTimeoutMs.
-    { id: "same-team", action: "ticket.reassign", effect: "allow", roles: ["supervisor"],
-      when: async ({ principal, resource }) =>
-        (await teams.teamOf(principal.id)) === resource.attributes?.["team"] },
+    { id: "small-refunds", action: "refund.create", effect: "allow", roles: ["agent"], when: ({ input }) => amountOf(input) <= 100 },
   ],
-  conditionTimeoutMs: 1000,
-  onConditionError: (error) => logger.warn(error), // the request is denied either way
+  conditionTimeoutMs: 1000, // async conditions that take longer deny with policy_error
 });
 ```
 
-A condition must return exactly `true` to match. If it returns anything else, throws,
-or times out, the **whole request is denied** with `policy_error`; a broken condition
-never just skips its policy.
+A condition must return exactly `true`. If it returns anything else, throws, or times
+out, the whole request is denied with `policy_error`.
 
-### Approvals and guarded execution
+## How decisions are made
 
-`createGuard` runs a tool only when it may proceed, turns `require_approval` into a
-durable approval request, and records audit events:
+1. **Validate** the request. Missing principal or tenant, or malformed fields: `deny`.
+2. **Check the tenant** before any policy. No policy can grant cross-tenant access.
+3. **Evaluate priority groups**, highest first. In each group try deny, then
+   require_approval, then allow policies. A policy matches when its action, roles, and
+   condition (if any) all match.
+4. **The first match decides.** No match: `deny` (`no_matching_policy`).
 
-```ts
-import { createGuard } from "@prazzol/agent-fence";
+Details and the reason-code table: [docs/policy-model.md](docs/policy-model.md).
 
-const guard = createGuard({ engine: permissions, approvals: myApprovalStore, audit: myAuditSink });
+## Documentation
 
-// Tool handler: re-authorizes, checks the approval, audits, then runs once.
-const result = await guard.execute({ request, approvalId, run: (input) => payroll.process(input) });
-if (result.status === "blocked" && result.decision.reason === "approval_missing") {
-  const created = await guard.requestApproval(request); // => { status: "pending", approvalId, ... }
-}
-
-// Approval UI: the approver comes from your session, never from the model.
-await guard.decideApproval({ approvalId, approver: session.principal, outcome: "approve" });
-```
-
-An approval is bound to a SHA-256 hash of the exact call (policy, tenant, principal,
-action, resource, and canonical JSON input), expires (default 24 hours), and runs once.
-The requester can never approve their own request, approvers need one of the policy's
-`approverRoles` in the same tenant, and `run` receives a frozen copy of exactly the
-input that was approved. If the audit sink fails, nothing runs. You provide the store
-for your database; `@prazzol/agent-fence/testing` has in-memory versions and
-`verifyApprovalStore` to check yours. See [docs/approvals.md](docs/approvals.md).
+| Guide | |
+|---|---|
+| [Getting started](docs/getting-started.md) | From install to a guarded tool with approvals |
+| [Concepts](docs/concepts.md) | Principals, resources, actions, input, decisions, trust boundaries |
+| [Policy model](docs/policy-model.md) | Exact evaluation order, precedence, conditions, reason codes |
+| [Approvals](docs/approvals.md) | Lifecycle, binding, store contract, audit events |
+| [Security model](docs/security.md) | Threats, mitigations, assumptions, and limitations |
 
 Runnable examples: [basic-typescript](examples/basic-typescript) (roles and tenants),
 [multi-tenant-saas](examples/multi-tenant-saas) (conditions, priorities, async lookups),
 and [hr-agent](examples/hr-agent) (an agent with approvals, attacks, and an audit log).
 
-## How decisions are made
+## Compatibility
 
-1. **Validate the request.** A missing principal, tenant, or malformed field is a `deny`.
-2. **Check the tenant.** A resource in another tenant is denied **before any policy
-   runs**, so no policy can grant cross-tenant access.
-3. **Go through priority groups, highest first.** In each group, try deny policies,
-   then require_approval, then allow. A policy matches when its action (`employee.read`,
-   `employee.*`, or `*`) and roles match and its condition, if any, returns `true`.
-4. **The first match decides**, so within a group deny > require_approval > allow.
-5. **No match is a deny** (`no_matching_policy`).
+| | Supported |
+|---|---|
+| Node.js | 22.12+ (tested on 22, 24, 26). ESM; `require()` works on 22.12+. |
+| Other runtimes | Bun, Deno, and edge runtimes with `crypto.subtle` and `structuredClone` (not tested in CI) |
+| TypeScript | 5.5+ (tested on 5.5, 6.0, 7.0), `moduleResolution` `nodenext` or `bundler` |
+| Runtime dependencies | None |
 
-`authorize()` never throws: every failure is a `deny` with a stable reason code.
-`createPermissionEngine()` does throw a `ConfigurationError` at startup for malformed
-policies, including unknown keys, so a rule you expect to restrict access never
-silently does nothing.
+## Security
 
-Full details, including the reason-code table: [docs/policy-model.md](docs/policy-model.md).
+Read the [security model](docs/security.md) before production use. In short:
+agent-fence trusts the `principal` and `resource` your server builds and never trusts
+the model's `input`. It does not authenticate users, filter content, or rate-limit.
 
-## Design principles
-
-- **Deny by default.** No matching policy means `deny`.
-- **Fail closed.** Missing identity or tenant, a malformed request, or a condition that
-  throws, times out, or returns a non-boolean means `deny`.
-- **Tenant isolation first.** Cross-tenant requests are denied before any policy runs.
-- **Untrusted input stays untrusted.** Only conditions see `input`, as a frozen copy.
-  The engine reads only own properties of the principal and resource, so prototype
-  pollution cannot supply a tenant or role, and conditions get a frozen snapshot that
-  cannot change mid-check.
-- **Approval is not execution.** `require_approval` never runs the tool. Approvals are
-  bound to the exact action, resource, tenant, principal, and payload hash, expire, and
-  work only once. Execution re-checks everything immediately before `run`.
-- **Zero runtime dependencies**, web-standard APIs only (Node, Bun, Deno, edge).
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
@@ -177,17 +195,13 @@ Full details, including the reason-code table: [docs/policy-model.md](docs/polic
 | `0.3` | Durable approvals bound to the payload, audit events, guarded execution | Released |
 | `0.4` | MCP and Vercel AI SDK adapters | Next |
 
-Details: [PLAN.md](PLAN.md) and the original [design document](docs/design.md).
+The API may change between minor versions until 1.0. See [CHANGELOG.md](CHANGELOG.md).
 
-## Requirements
+Not affiliated with the AgentFence security scanner (`agentfence` on npm).
 
-- Node.js 22.12 or newer (ESM package; `require()` works on Node 22.12+)
-- TypeScript 5.5 or newer (optional)
+## Contributing
 
-## Contributing and security
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in
-[SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

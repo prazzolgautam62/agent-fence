@@ -36,7 +36,13 @@ describe("records from the store", () => {
     const record = await storedRecord();
     const { guard } = setup({ approvals: storeReturning(change(record)) });
     const run = vi.fn();
-    await expect(guard.execute({ request: payrollRequest(), approvalId: record.id, run })).rejects.toThrow(message);
+    // Check the error object itself: rejects.toThrow() also passes for `undefined`.
+    const error: unknown = await guard.execute({ request: payrollRequest(), approvalId: record.id, run }).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as TypeError).message).toMatch(/^agent-fence: the approval store returned an invalid record/);
+    expect((error as TypeError).message).toMatch(message);
     expect(run).not.toHaveBeenCalled();
   });
 

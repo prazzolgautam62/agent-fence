@@ -175,5 +175,6 @@ const engines = new WeakMap<object, CompiledOptions>();
 
 /** The compiled options of an engine made by {@link createPermissionEngine}. */
 export function compiledOptionsOf(engine: unknown): CompiledOptions | undefined {
-  return typeof engine === "object" && engine !== null ? engines.get(engine) : undefined;
+  // WeakMap#get returns undefined for keys that are not objects.
+  return engines.get(engine as object);
 }

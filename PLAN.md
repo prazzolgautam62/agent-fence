@@ -476,6 +476,18 @@ phase:
 - Optional: mutation testing with Stryker on `src/engine.ts` and `src/execute.ts`.
 - Go through the release checklist from README §9. Release `v0.3.x` and announce it.
 
+**Status: done (2026-12-22), released as 0.3.1.** New README (quick start first,
+compatibility, documentation index, security link, "not affiliated" note) and
+`docs/getting-started.md`, `docs/concepts.md`, `docs/security.md`. CI now type-checks and
+runs the README's marked code blocks against the packed tarball (`pnpm check:readme`),
+and the smoke test runs all three examples against it. Stryker mutation testing
+(`pnpm mutation`, not in CI) covers the engine, guard, canonical JSON, request parsing,
+config, conditions, actions, and snapshots: the first run scored 90.4%, and tests added
+for the meaningful survivors (boundary values, error messages, audit fields, a store
+returning a bad record, unhandled rejections from failing handlers) raised it to 94.3%.
+The rest are equivalent mutants (redundant defensive checks, such as a `typeof` check
+before `Number.isFinite`) or log-message wording.
+
 ### Phase 5: v0.4.0 integrations (weeks 5–6)
 
 - `@prazzol/agent-fence/mcp`: wraps `McpServer` tool registration. Takes

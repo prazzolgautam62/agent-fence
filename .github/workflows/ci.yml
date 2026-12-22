@@ -34,6 +34,7 @@ jobs:
       - run: pnpm examples
       - run: pnpm check:package
       - run: pnpm check:smoke
+      - run: pnpm check:readme
 
   node:
     name: Node ${{ matrix.node }}

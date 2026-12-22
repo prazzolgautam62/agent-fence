@@ -28,11 +28,18 @@ That runs, in order:
 | `pnpm typecheck` | `tsc --noEmit` over source and tests |
 | `pnpm test:coverage` | Vitest unit, security, and type tests, with coverage thresholds |
 | `pnpm build` | Compiles `src/` to `dist/` |
+| `pnpm examples` | Type-checks and runs every example in `examples/` against the build |
 | `pnpm check:package` | `publint` and `attw` on the packed package |
-| `pnpm check:smoke` | Installs the packed tarball in a clean project and imports it from ESM and CommonJS |
+| `pnpm check:smoke` | Installs the packed tarball in a clean project, imports it from ESM and CommonJS, and runs the examples against it |
+| `pnpm check:readme` | Type-checks and runs the README code blocks marked `<!-- verified -->` against the packed tarball |
 
 `pnpm check:types` type-checks a consumer project against the packed package with
 TypeScript 5.5, 6.0, and 7.0. CI runs it on every pull request.
+
+`pnpm mutation` runs [Stryker](https://stryker-mutator.io/) mutation testing on the
+core modules and writes a report to `reports/mutation/`. It takes several minutes, so CI
+does not run it; run it when you change evaluation, approval, or canonicalization code.
+A surviving mutant usually means a missing test.
 
 ## Rules for changes
 
