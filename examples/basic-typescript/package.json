@@ -1,0 +1,19 @@
+{
+  "name": "example-basic-typescript",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@prazzol/agent-fence": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "~6.0.3"
+  }
+}
