@@ -351,6 +351,10 @@ interface ApprovalStore {
 **Exit:** CI is green on `main`, the name is published under your account, and trusted
 publishing is configured.
 
+**Status: done (2026-12-22).** `@prazzol/agent-fence@0.0.1` is on npm, trusted publishing
+is configured (publish allowed, dist-tag not allowed; 2FA required, tokens disallowed),
+the `npm` GitHub environment requires approval, and the `v0.0.1` release ran end to end.
+
 ### Phase 1: v0.1.0 core (week 1)
 
 - `types.ts`, `validate.ts`, `match.ts`, `combine.ts`, `engine.ts`, `toPublicDecision`
