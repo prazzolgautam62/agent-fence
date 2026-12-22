@@ -105,8 +105,8 @@ for (const { label, request, expected } of scenarios) {
 try {
   createPermissionEngine({
     policies: [
-      // @ts-expect-error `when` conditions arrive in 0.2; 0.1 rejects unknown keys.
-      { id: "managers-only-own-team", action: "employee.read", effect: "allow", roles: ["manager"], when: () => true },
+      // @ts-expect-error `approval` settings arrive in 0.3; unknown keys are rejected.
+      { id: "payroll-approvers", action: "payroll.run", effect: "require_approval", roles: ["finance"], approval: { approverRoles: ["cfo"] } },
     ],
   });
   assert.fail("expected a ConfigurationError");

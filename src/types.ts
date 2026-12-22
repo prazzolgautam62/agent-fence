@@ -1,3 +1,5 @@
+import type { ConditionError } from "./errors.js";
+
 /**
  * The outcome of an authorization decision.
  *
@@ -98,7 +100,46 @@ export interface Policy {
   readonly effect: Effect;
   /** Roles this policy applies to. Use `"*"` to match any valid principal. */
   readonly roles: readonly string[] | "*";
+  /**
+   * Integer priority (default `0`). The highest-priority group that has a
+   * matching policy decides; within that group, deny > require_approval >
+   * allow. Tenant isolation is checked before any policy, whatever its priority.
+   */
+  readonly priority?: number;
+  /**
+   * Optional condition. The policy matches only if the action and roles match
+   * **and** the condition returns `true` (or a promise of `true`).
+   *
+   * - `false` means the policy does not match.
+   * - Any other value, a thrown error, a rejected promise, or a timeout
+   *   denies the whole request with `policy_error`.
+   */
+  readonly when?: Condition;
 }
+
+/**
+ * The data a {@link Condition} can inspect. Every object in it is a frozen
+ * deep copy made for this request, so a condition can neither change your
+ * objects nor see them change while it runs.
+ */
+export interface ConditionContext {
+  readonly action: string;
+  /** Trusted: built by your server. */
+  readonly principal: Principal;
+  /** Trusted: loaded by your server. */
+  readonly resource: Resource;
+  /**
+   * **Untrusted**: usually the model's tool arguments. Safe for limits such as
+   * "amount is at most 500"; never use it to decide who someone is.
+   */
+  readonly input: unknown;
+}
+
+/**
+ * A policy condition. Return exactly `true` to match. May be async; async
+ * conditions are subject to {@link PermissionEngineOptions.conditionTimeoutMs}.
+ */
+export type Condition = (context: ConditionContext) => boolean | Promise<boolean>;
 
 /**
  * The result of an authorization check.
@@ -130,6 +171,18 @@ export interface PermissionEngineOptions {
    * include one, it must still match the principal's tenant.
    */
   readonly globalResourceTypes?: readonly string[];
+  /**
+   * How long an async condition may run before the request is denied with
+   * `policy_error`. Default: 2000 ms. A timed-out condition keeps running in
+   * the background, but its result is ignored.
+   */
+  readonly conditionTimeoutMs?: number;
+  /**
+   * Called when a condition throws, rejects, times out, or returns a
+   * non-boolean. The request is denied either way; use this to log the
+   * problem. It may be async. Errors it throws or rejects with are ignored.
+   */
+  readonly onConditionError?: (error: ConditionError) => unknown;
 }
 
 export interface PermissionEngine {

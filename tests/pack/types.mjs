@@ -10,9 +10,12 @@ const versions = process.argv.length > 2 ? process.argv.slice(2) : ["5.5", "6.0"
 
 const consumer = `
 import {
+  ConditionError,
   ConfigurationError,
   createPermissionEngine,
+  isOwner,
   toPublicDecision,
+  type Condition,
   type Decision,
   type Effect,
   type Policy,
@@ -22,7 +25,17 @@ import {
 const policies: Policy[] = [
   { id: "hr-read", action: "employee.read", effect: "allow", roles: ["hr"] },
   { id: "any-read", action: "handbook.*", effect: "allow", roles: "*" },
+  { id: "own", action: "doc.read", effect: "allow", roles: "*", when: isOwner("authorId"), priority: 1 },
 ];
+
+const underLimit: Condition = async ({ input }) =>
+  typeof input === "object" && input !== null && (input as { amount?: unknown }).amount === 1;
+
+export const withConditions = createPermissionEngine({
+  policies: [...policies, { id: "small", action: "refund.create", effect: "allow", roles: "*", when: underLimit }],
+  conditionTimeoutMs: 100,
+  onConditionError: (error: ConditionError) => error.failure satisfies "threw" | "timeout" | "invalid_result",
+});
 
 export async function check(): Promise<[Effect, ReasonCode]> {
   const engine = createPermissionEngine({ policies });

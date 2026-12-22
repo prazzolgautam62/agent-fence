@@ -229,6 +229,19 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  examples/multi-tenant-saas:
+    dependencies:
+      '@prazzol/agent-fence':
+        specifier: workspace:*
+        version: link:../..
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
 packages:
 
   '@andrewbranch/untar.js@1.0.4':

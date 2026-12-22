@@ -1,12 +1,17 @@
 import { describe, expectTypeOf, it } from "vitest";
 import {
+  ConditionError,
   ConfigurationError,
+  isOwner,
   createPermissionEngine,
   toPublicDecision,
+  type Condition,
+  type ConditionContext,
   type Decision,
   type Effect,
   type PermissionEngine,
   type Policy,
+  type Principal,
   type PublicDecision,
   type ReasonCode,
 } from "../../src/index.js";
@@ -53,8 +58,39 @@ describe("public types", () => {
   it("rejects unknown policy keys at compile time too", () => {
     createPermissionEngine({
       policies: [
-        // @ts-expect-error conditions are not supported in this version
-        { id: "p1", action: "a.b", effect: "allow", roles: ["r"], when: () => true },
+        // @ts-expect-error approvals are not supported in this version
+        { id: "p1", action: "a.b", effect: "allow", roles: ["r"], approval: { approverRoles: ["m"] } },
+      ],
+    });
+  });
+
+  it("accepts sync and async conditions and integer priorities", () => {
+    const sync: Condition = ({ principal, resource }) => resource.attributes?.["ownerId"] === principal.id;
+    const async: Condition = ({ input }) => Promise.resolve(input !== undefined);
+    createPermissionEngine({
+      policies: [
+        { id: "a", action: "a.b", effect: "allow", roles: "*", when: sync, priority: 1 },
+        { id: "b", action: "a.b", effect: "deny", roles: "*", when: async },
+        { id: "c", action: "a.b", effect: "allow", roles: "*", when: isOwner("ownerId") },
+      ],
+      conditionTimeoutMs: 500,
+      onConditionError: (error) => {
+        expectTypeOf(error).toEqualTypeOf<ConditionError>();
+        expectTypeOf(error.failure).toEqualTypeOf<"threw" | "timeout" | "invalid_result">();
+      },
+    });
+  });
+
+  it("gives conditions a readonly context with untrusted input typed as unknown", () => {
+    expectTypeOf<ConditionContext["input"]>().toEqualTypeOf<unknown>();
+    expectTypeOf<ConditionContext["principal"]>().toEqualTypeOf<Principal>();
+  });
+
+  it("rejects a condition that returns a non-boolean", () => {
+    createPermissionEngine({
+      policies: [
+        // @ts-expect-error conditions must return boolean or Promise<boolean>
+        { id: "p", action: "a.b", effect: "allow", roles: "*", when: () => "yes" },
       ],
     });
   });

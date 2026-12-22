@@ -21,3 +21,29 @@ export class ConfigurationError extends Error {
     this.policyId = details.policyId;
   }
 }
+
+/** Why a condition failed. */
+export type ConditionFailure = "threw" | "timeout" | "invalid_result";
+
+/**
+ * Describes a failed policy condition. Passed to
+ * `PermissionEngineOptions.onConditionError`; never thrown to callers of
+ * `authorize`, which deny with `policy_error` instead.
+ */
+export class ConditionError extends Error {
+  override readonly name: string = "ConditionError";
+  readonly policyId: string;
+  readonly failure: ConditionFailure;
+
+  constructor(policyId: string, failure: ConditionFailure, cause?: unknown) {
+    const what =
+      failure === "threw"
+        ? "threw or rejected"
+        : failure === "timeout"
+          ? "timed out"
+          : "returned a value other than true or false";
+    super(`agent-fence: condition of policy "${policyId}" ${what}.`, { cause });
+    this.policyId = policyId;
+    this.failure = failure;
+  }
+}

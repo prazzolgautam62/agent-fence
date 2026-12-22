@@ -51,4 +51,5 @@ Bugs in this library that cause a wrong authorization outcome, for example:
 - Vulnerabilities in your own authentication, data stores, or tool implementations.
 - The `0.0.x` placeholder releases, which deny every request by design.
 - Behavior documented as a known limitation in [docs/policy-model.md](docs/policy-model.md)
-  (for example, specificity not affecting precedence before 0.2).
+  (for example, that pattern specificity does not affect precedence; use `priority`), and
+  conditions that themselves trust values from the untrusted `input`.

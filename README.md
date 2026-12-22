@@ -8,8 +8,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > [!NOTE]
-> **0.x: early release.** Policy evaluation, roles, and tenant isolation work and are
-> tested. Conditions (0.2) and durable approvals (0.3) are not built yet. The API may
+> **0.x: early release.** Policy evaluation, roles, tenant isolation, conditions, and
+> priorities work and are tested. Durable approvals (0.3) are not built yet. The API may
 > change between minor versions until 1.0.
 
 Not affiliated with the AgentFence security scanner (`agentfence` on npm).
@@ -63,17 +63,53 @@ if (decision.effect === "allow") {
 }
 ```
 
-A runnable two-tenant example is in [examples/basic-typescript](examples/basic-typescript).
+### Conditions and priorities
+
+```ts
+import { createPermissionEngine, isOwner } from "@prazzol/agent-fence";
+
+const permissions = createPermissionEngine({
+  policies: [
+    // Guardrail: nothing below can override it.
+    { id: "suspended", action: "*", effect: "deny", roles: "*", priority: 100,
+      when: ({ principal }) => principal.attributes?.["suspended"] === true },
+
+    // Ownership: customers read only their own tickets.
+    { id: "own-tickets", action: "ticket.read", effect: "allow", roles: ["customer"],
+      when: isOwner("customerId") },
+
+    // Limits from untrusted input are fine; identity from input never is.
+    { id: "small-refunds", action: "refund.create", effect: "allow", roles: ["agent"],
+      when: ({ input }) => typeof (input as { amount?: unknown })?.amount === "number"
+        && (input as { amount: number }).amount <= 100 },
+
+    // Async conditions are supported and time out (deny) after conditionTimeoutMs.
+    { id: "same-team", action: "ticket.reassign", effect: "allow", roles: ["supervisor"],
+      when: async ({ principal, resource }) =>
+        (await teams.teamOf(principal.id)) === resource.attributes?.["team"] },
+  ],
+  conditionTimeoutMs: 1000,
+  onConditionError: (error) => logger.warn(error), // the request is denied either way
+});
+```
+
+A condition must return exactly `true` to match. If it returns anything else, throws,
+or times out, the **whole request is denied** with `policy_error`; a broken condition
+never just skips its policy.
+
+Runnable examples: [basic-typescript](examples/basic-typescript) (roles and tenants) and
+[multi-tenant-saas](examples/multi-tenant-saas) (conditions, priorities, async lookups).
 
 ## How decisions are made
 
 1. **Validate the request.** A missing principal, tenant, or malformed field is a `deny`.
 2. **Check the tenant.** A resource in another tenant is denied **before any policy
    runs**, so no policy can grant cross-tenant access.
-3. **Match policies** by action (`employee.read`, `employee.*`, or `*`) and role (any one
-   of the principal's roles, or `roles: "*"`).
-4. **No match is a deny** (`no_matching_policy`).
-5. **The strongest effect wins:** deny > require_approval > allow.
+3. **Go through priority groups, highest first.** In each group, try deny policies,
+   then require_approval, then allow. A policy matches when its action (`employee.read`,
+   `employee.*`, or `*`) and roles match and its condition, if any, returns `true`.
+4. **The first match decides**, so within a group deny > require_approval > allow.
+5. **No match is a deny** (`no_matching_policy`).
 
 `authorize()` never throws: every failure is a `deny` with a stable reason code.
 `createPermissionEngine()` does throw a `ConfigurationError` at startup for malformed
@@ -85,11 +121,13 @@ Full details, including the reason-code table: [docs/policy-model.md](docs/polic
 ## Design principles
 
 - **Deny by default.** No matching policy means `deny`.
-- **Fail closed.** Missing identity or tenant, or a malformed request, means `deny`.
+- **Fail closed.** Missing identity or tenant, a malformed request, or a condition that
+  throws, times out, or returns a non-boolean means `deny`.
 - **Tenant isolation first.** Cross-tenant requests are denied before any policy runs.
-- **Untrusted input stays untrusted.** The engine never reads `input`, and it reads only
-  own properties of the principal and resource, so prototype pollution cannot supply a
-  tenant or role.
+- **Untrusted input stays untrusted.** Only conditions see `input`, as a frozen copy.
+  The engine reads only own properties of the principal and resource, so prototype
+  pollution cannot supply a tenant or role, and conditions get a frozen snapshot that
+  cannot change mid-check.
 - **Approval is not execution.** `require_approval` never runs the tool. In 0.3,
   approvals will be bound to the exact action, resource, tenant, and payload hash,
   expire, and work only once.
@@ -100,8 +138,8 @@ Full details, including the reason-code table: [docs/policy-model.md](docs/polic
 | Version | Scope | Status |
 |---|---|---|
 | `0.1` | Policy evaluation, RBAC, deny by default, tenant checks, reason codes | Released |
-| `0.2` | Conditions (ABAC), ownership checks, explicit priority | Next |
-| `0.3` | Durable approvals bound to the payload, audit events, guarded execution | Planned |
+| `0.2` | Conditions (ABAC), ownership checks, explicit priority | Released |
+| `0.3` | Durable approvals bound to the payload, audit events, guarded execution | Next |
 | `0.4` | MCP and Vercel AI SDK adapters | Planned |
 
 Details: [PLAN.md](PLAN.md) and the original [design document](docs/design.md).

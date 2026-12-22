@@ -8,7 +8,7 @@ const name = JSON.stringify(pkg.name);
 
 const esm = `
 import assert from "node:assert/strict";
-import { ConfigurationError, createPermissionEngine, toPublicDecision } from ${name};
+import { ConditionError, ConfigurationError, createPermissionEngine, isOwner, toPublicDecision } from ${name};
 
 const engine = createPermissionEngine({
   policies: [
@@ -42,6 +42,30 @@ assert.deepEqual(
   { effect: "require_approval", reason: "approval_required" },
 );
 assert.throws(() => createPermissionEngine({ policies: [{ id: "p" }] }), ConfigurationError);
+
+const errors = [];
+const conditional = createPermissionEngine({
+  policies: [
+    { id: "own", action: "doc.read", effect: "allow", roles: "*", when: isOwner() },
+    { id: "slow", action: "doc.update", effect: "allow", roles: "*", when: () => new Promise(() => {}) },
+    { id: "guard", action: "*", effect: "deny", roles: "*", priority: 10, when: async ({ input }) => input?.dangerous === true },
+  ],
+  conditionTimeoutMs: 50,
+  onConditionError: (error) => errors.push(error),
+});
+const doc = (ownerId) => ({ type: "doc", id: "d1", tenantId: "tenant_a", attributes: { ownerId } });
+assert.equal((await conditional.authorize({ action: "doc.read", principal: hr, resource: doc("user_1") })).effect, "allow");
+assert.equal((await conditional.authorize({ action: "doc.read", principal: hr, resource: doc("user_2") })).effect, "deny");
+assert.equal(
+  (await conditional.authorize({ action: "doc.read", principal: hr, resource: doc("user_1"), input: { dangerous: true } })).policyId,
+  "guard",
+);
+assert.deepEqual(await conditional.authorize({ action: "doc.update", principal: hr, resource: doc("user_1") }), {
+  effect: "deny",
+  reason: "policy_error",
+  policyId: "slow",
+});
+assert.ok(errors[0] instanceof ConditionError && errors[0].failure === "timeout");
 console.log("ESM import: ok");
 `;
 

@@ -96,7 +96,7 @@ describe("policy validation", () => {
     );
   });
 
-  it.each(["when", "priority", "approval", "condition", "description"])(
+  it.each(["approval", "condition", "conditions", "description", "effects", "Priority"])(
     "rejects the unknown key %s so a restriction never silently does nothing",
     (key) => {
       expectConfigError({ policies: [{ ...policy({ id: "p" }), [key]: () => false }] }, /unknown key/);
@@ -136,5 +136,49 @@ describe("policy validation", () => {
 
   it("accepts roles: '*'", () => {
     expect(create({ policies: [policy({ id: "p", roles: "*" })] })).not.toThrow();
+  });
+});
+
+describe("priority and condition validation", () => {
+  it("accepts integer priorities and function conditions", () => {
+    expect(
+      create({
+        policies: [
+          policy({ id: "a", priority: -5 }),
+          policy({ id: "b", priority: Number.MAX_SAFE_INTEGER }),
+          policy({ id: "c", when: () => true }),
+          policy({ id: "d", when: async () => Promise.resolve(false) }),
+        ],
+      }),
+    ).not.toThrow();
+  });
+
+  it.each([1.5, Number.NaN, Number.POSITIVE_INFINITY, "1", null, 2 ** 60])(
+    "rejects the priority %s",
+    (priority) => {
+      expectConfigError({ policies: [{ ...policy({ id: "p" }), priority }] }, /"priority" must be an integer/);
+    },
+  );
+
+  it.each([true, "() => true", { call: () => true }, null])("rejects the condition %j", (when) => {
+    expectConfigError({ policies: [{ ...policy({ id: "p" }), when }] }, /"when" must be a function/);
+  });
+});
+
+describe("condition options", () => {
+  it("accepts a positive timeout and a handler function", () => {
+    expect(create({ policies: [], conditionTimeoutMs: 1, onConditionError: () => undefined })).not.toThrow();
+    expect(create({ policies: [], conditionTimeoutMs: 0.5 })).not.toThrow();
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, "100", 2 ** 31])(
+    "rejects the timeout %s",
+    (conditionTimeoutMs) => {
+      expectConfigError({ policies: [], conditionTimeoutMs }, /conditionTimeoutMs/);
+    },
+  );
+
+  it("rejects a non-function error handler", () => {
+    expectConfigError({ policies: [], onConditionError: "console.error" }, /onConditionError/);
   });
 });

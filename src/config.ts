@@ -1,6 +1,6 @@
 import { compileActionPattern, isValidActionPattern, type ActionMatcher } from "./action.js";
 import { ConfigurationError, type ConfigurationErrorDetails } from "./errors.js";
-import type { Decision, Effect, ReasonCode } from "./types.js";
+import type { Condition, Decision, Effect, PermissionEngineOptions, ReasonCode } from "./types.js";
 import { isNonEmptyString, isRecord, own } from "./util.js";
 
 /** A validated, frozen policy ready for evaluation. */
@@ -10,17 +10,41 @@ export interface CompiledPolicy {
   readonly matcher: ActionMatcher;
   /** `undefined` means the policy applies to any valid principal (`roles: "*"`). */
   readonly roles: ReadonlySet<string> | undefined;
+  readonly priority: number;
+  readonly when: Condition | undefined;
   /** The decision returned when this policy wins. */
   readonly decision: Decision;
+  /** The decision returned when this policy's condition fails. */
+  readonly errorDecision: Decision;
+}
+
+/** Policies that share a priority, split by effect in evaluation order. */
+export interface PriorityGroup {
+  readonly priority: number;
+  /** `[deny, require_approval, allow]`, each in declaration order. */
+  readonly buckets: readonly (readonly CompiledPolicy[])[];
 }
 
 export interface CompiledOptions {
-  readonly policies: readonly CompiledPolicy[];
+  /** Highest priority first. */
+  readonly groups: readonly PriorityGroup[];
   readonly globalResourceTypes: ReadonlySet<string>;
+  readonly conditionTimeoutMs: number;
+  readonly onConditionError: NonNullable<PermissionEngineOptions["onConditionError"]> | undefined;
 }
 
-const OPTION_KEYS: ReadonlySet<string> = new Set(["policies", "globalResourceTypes"]);
-const POLICY_KEYS: ReadonlySet<string> = new Set(["id", "action", "effect", "roles"]);
+export const DEFAULT_CONDITION_TIMEOUT_MS = 2000;
+/** The largest delay timers accept in every supported runtime. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+const OPTION_KEYS: ReadonlySet<string> = new Set([
+  "policies",
+  "globalResourceTypes",
+  "conditionTimeoutMs",
+  "onConditionError",
+]);
+const POLICY_KEYS: ReadonlySet<string> = new Set(["id", "action", "effect", "roles", "priority", "when"]);
+const EFFECT_ORDER: readonly Effect[] = ["deny", "require_approval", "allow"];
 const EFFECTS: ReadonlySet<string> = new Set<Effect>(["allow", "deny", "require_approval"]);
 
 const REASON_FOR_EFFECT: Readonly<Record<Effect, ReasonCode>> = {
@@ -67,9 +91,47 @@ export function compileOptions(options: unknown): CompiledOptions {
   }
 
   return Object.freeze({
-    policies: Object.freeze(compiled),
+    groups: groupByPriority(compiled),
     globalResourceTypes: compileGlobalResourceTypes(own(options, "globalResourceTypes")),
+    conditionTimeoutMs: compileTimeout(own(options, "conditionTimeoutMs")),
+    onConditionError: compileErrorHandler(own(options, "onConditionError")),
   });
+}
+
+function groupByPriority(policies: readonly CompiledPolicy[]): readonly PriorityGroup[] {
+  const priorities = [...new Set(policies.map((policy) => policy.priority))].sort((a, b) => b - a);
+  return Object.freeze(
+    priorities.map((priority) =>
+      Object.freeze({
+        priority,
+        buckets: Object.freeze(
+          EFFECT_ORDER.map((effect) =>
+            Object.freeze(
+              policies.filter((policy) => policy.priority === priority && policy.effect === effect),
+            ),
+          ),
+        ),
+      }),
+    ),
+  );
+}
+
+function compileTimeout(value: unknown): number {
+  if (value === undefined) return DEFAULT_CONDITION_TIMEOUT_MS;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > MAX_TIMEOUT_MS) {
+    throw new ConfigurationError(
+      `Option "conditionTimeoutMs" must be a number greater than 0 and at most ${String(MAX_TIMEOUT_MS)}.`,
+    );
+  }
+  return value;
+}
+
+function compileErrorHandler(value: unknown): CompiledOptions["onConditionError"] {
+  if (value === undefined) return undefined;
+  if (typeof value !== "function") {
+    throw new ConfigurationError('Option "onConditionError" must be a function.');
+  }
+  return value as NonNullable<CompiledOptions["onConditionError"]>;
 }
 
 function compilePolicy(value: unknown, index: number, seenIds: Set<string>): CompiledPolicy {
@@ -92,7 +154,7 @@ function compilePolicy(value: unknown, index: number, seenIds: Set<string>): Com
   for (const key of Object.keys(value)) {
     if (!POLICY_KEYS.has(key)) {
       throw new ConfigurationError(
-        `${label}: unknown key "${key}". This version supports only id, action, effect, and roles. ` +
+        `${label}: unknown key "${key}". This version supports only ${[...POLICY_KEYS].join(", ")}. ` +
           "Unknown keys are rejected so that a restriction you expect never silently does nothing.",
         details,
       );
@@ -123,12 +185,27 @@ function compilePolicy(value: unknown, index: number, seenIds: Set<string>): Com
 
   const roles = compileRoles(own(value, "roles"), label, details);
 
+  const rawPriority = own(value, "priority");
+  const priority = rawPriority === undefined ? 0 : rawPriority;
+  if (typeof priority !== "number" || !Number.isSafeInteger(priority)) {
+    throw new ConfigurationError(`${label}: "priority" must be an integer.`, details);
+  }
+
+  const when = own(value, "when");
+  if (when !== undefined && typeof when !== "function") {
+    throw new ConfigurationError(`${label}: "when" must be a function.`, details);
+  }
+
   return Object.freeze({
     id,
     effect,
     matcher: Object.freeze(compileActionPattern(action)),
     roles,
+    // Normalize -0 so it groups with 0.
+    priority: priority === 0 ? 0 : priority,
+    when: when as Condition | undefined,
     decision: Object.freeze({ effect, reason: REASON_FOR_EFFECT[effect], policyId: id }),
+    errorDecision: Object.freeze({ effect: "deny", reason: "policy_error", policyId: id }),
   });
 }
 
