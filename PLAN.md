@@ -406,6 +406,21 @@ runs the real engine from the packed tarball. Decisions made during the phase:
 - `examples/multi-tenant-saas`
 - Release `v0.2.0`
 
+**Status: done (2026-12-22).** 266 runtime tests plus type tests, at 100% statement,
+branch, function, and line coverage. The property tests' reference model now covers
+priorities and sync/async conditions. A mutation spot check (8 hand-made bugs: truthy
+results accepted, condition errors skipped, priority order reversed, allow before deny,
+unfrozen context, uncopied attributes, loose `isOwner` equality, no timeout) was caught
+every time; the `isOwner` one needed a new test. Decisions made during the phase:
+
+- A failing condition denies the whole request (`policy_error` with the `policyId`)
+  instead of skipping its policy, so a broken deny cannot fall through to an allow.
+- Priority groups: the highest group with any match decides; deny > approval > allow
+  only within a group.
+- The condition context is a frozen `structuredClone` snapshot built lazily (once per
+  request), so plain-policy requests still never read `input` or `attributes`.
+- `onConditionError` may be async; its errors and rejections are swallowed.
+
 ### Phase 3: v0.3.0 approvals, audit, guarded execution (week 3)
 
 - Canonical JSON and hashing, with test vectors
