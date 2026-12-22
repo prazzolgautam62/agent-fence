@@ -10,8 +10,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - A recording of the HR demo: a GIF at the top of the README, and a 2-minute MP4
   attached to the v0.4.0 GitHub release.
-- Corrected two article drafts: the approval store has no separate verifier, and the
-  adapter type tests infer arguments from options, not from a schema.
+- Article drafts: article 3 shows the tenant-scoped store methods, and article 5 says
+  the adapter type tests infer arguments from the options, not from a schema.
 
 ## [0.4.0] - 2026-12-22
 
