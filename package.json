@@ -1,6 +1,6 @@
 {
   "name": "@prazzol/agent-fence",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Typed, deny-by-default authorization, tenant isolation, and payload-bound human approval for AI agent tool calls.",
   "keywords": [
     "ai",
@@ -31,6 +31,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
     },
     "./package.json": "./package.json"
   },

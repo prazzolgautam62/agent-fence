@@ -441,6 +441,30 @@ every time; the `isOwner` one needed a new test. Decisions made during the phase
 - `examples/hr-agent` v1 (scripted agent, no LLM)
 - Release `v0.3.0`
 
+**Status: done (2026-12-22).** 100% statement, branch, function, and line coverage,
+including RFC 8785 test vectors, a property test (an approval for payload A never runs
+payload B), 20 concurrent executions of one approval running exactly once, and every
+security bullet above. A mutation spot check (10 hand-made bugs: binding not checked,
+consume result ignored, self-approval allowed, any approver accepted, expiry off by one,
+audit gate removed, `run` given the caller's input, keys not sorted, record tenant not
+checked, input left out of the binding) was caught every time. Decisions made during the
+phase:
+
+- The guard is a separate `createGuard({ engine, ... })`; the engine stays pure and
+  side-effect free. The guard reads the engine's compiled policies through a private
+  registry, so only real engines are accepted.
+- Input must be plain JSON data (RFC 8785 canonical form), checked for every guarded
+  call, so the same frozen snapshot is authorized, hashed, and passed to `run`.
+- The binding hash also covers the policy id, so an approval granted under one policy
+  cannot be used after the call starts matching another.
+- Records store the canonical input, so approvers see exactly what will run.
+- Audit gates only execution (`decision` event before `run`). Other audit failures go to
+  `onAuditError`. Rejected requests still record the validated identity.
+- Added `cancelApproval` (requester or approver), `approval_not_pending`, and
+  `allowed_by_approval`. Effects for blocked calls: `require_approval` when a valid
+  approval could still help (missing, pending, expired), otherwise `deny`.
+- `verifyApprovalStore` ships in `/testing` as the conformance suite from the risk table.
+
 ### Phase 4: Hardening, docs, first "announce" release (week 4)
 
 - Write all of `docs/*`. Write the new README: example in the first screen, install

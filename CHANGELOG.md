@@ -6,6 +6,50 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- `createGuard({ engine, approvals, audit, onAuditError, now, newId })` with:
+  - `execute({ request, approvalId?, run })`: re-authorizes, checks the approval,
+    writes a `decision` audit event, then calls `run` once with a deep-frozen copy of
+    the authorized input.
+  - `requestApproval(request)`: stores a pending approval only if the request currently
+    needs one.
+  - `decideApproval({ approvalId, approver, outcome })` and
+    `cancelApproval({ approvalId, principal })`.
+- Policy `approval` settings: `{ approverRoles, ttlMs }` (default TTL 24 hours), allowed
+  only on `require_approval` policies and required on all of them when using a guard.
+- Approval lifecycle `pending`, `approved`, `rejected`, `cancelled`, `expired`,
+  `consumed`, and the `ApprovalStore` interface (tenant-scoped, atomic compare-and-set
+  `transition`).
+- Audit events (`decision`, `approval.requested`, `approval.decided`,
+  `approval.cancelled`, `approval.expired`, `execution.succeeded`, `execution.failed`)
+  and the `AuditSink` interface.
+- Reason codes: `allowed_by_approval`, `invalid_input`, `approval_missing`,
+  `approval_pending`, `approval_expired`, `approval_rejected`, `approval_cancelled`,
+  `approval_consumed`, `approval_binding_mismatch`, `approval_not_pending`,
+  `approval_self_forbidden`, `approver_not_authorized`, `audit_failed`.
+- `@prazzol/agent-fence/testing`: `createMemoryApprovalStore`, `createMemoryAuditSink`,
+  `fakePrincipal`, and `verifyApprovalStore` (a conformance check for your own store).
+- `docs/approvals.md`, with the store contract and reference PostgreSQL SQL.
+- `examples/hr-agent`: a scripted agent with leave requests, manager approval, and
+  attacks (self-approval, payload swap, replay, cross-tenant, prompt injection).
+
+### Security
+
+- Approvals are bound to a SHA-256 hash of the RFC 8785 canonical JSON of the policy,
+  tenant, principal, action, resource, and input. Any change is
+  `approval_binding_mismatch`.
+- Approvals are single-use (atomic `approved` to `consumed`) and expire; 20 concurrent
+  executions of one approval run `run` exactly once.
+- Self-approval is always forbidden. Approvers must be in the same tenant and hold one of
+  the policy's current `approverRoles`.
+- No audit record, no execution: if the `decision` event cannot be written, `run` is not
+  called.
+- Raw input is never written to audit events, only its hash.
+- Records returned by the store are validated; a record for another id or tenant throws.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
@@ -93,7 +137,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `createPermissionEngine()` placeholder. It validates its options and **denies every
   request**. Policy evaluation arrives in 0.1.0.
 
-[Unreleased]: https://github.com/prazzolgautam62/agent-fence/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/prazzolgautam62/agent-fence/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/prazzolgautam62/agent-fence/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/prazzolgautam62/agent-fence/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/prazzolgautam62/agent-fence/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/prazzolgautam62/agent-fence/releases/tag/v0.0.1
