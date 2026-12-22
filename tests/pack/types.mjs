@@ -10,7 +10,9 @@ const versions = process.argv.length > 2 ? process.argv.slice(2) : ["5.5", "6.0"
 
 const consumer = `
 import {
+  ConfigurationError,
   createPermissionEngine,
+  toPublicDecision,
   type Decision,
   type Effect,
   type Policy,
@@ -30,7 +32,12 @@ export async function check(): Promise<[Effect, ReasonCode]> {
     resource: { type: "employee", id: "emp_1", tenantId: "tenant_a" },
     input: { reason: "audit" },
   });
-  return [decision.effect, decision.reason];
+  const safe: { readonly effect: Effect; readonly reason: ReasonCode } = toPublicDecision(decision);
+  return [safe.effect, safe.reason];
+}
+
+export function isConfigError(error: unknown): number | undefined {
+  return error instanceof ConfigurationError ? error.policyIndex : undefined;
 }
 
 // @ts-expect-error "maybe" is not a valid effect

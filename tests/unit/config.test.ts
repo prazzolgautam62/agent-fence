@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import { ConfigurationError, createPermissionEngine, type PermissionEngineOptions } from "../../src/index.js";
+import { policy } from "../fixtures.js";
+
+function create(options: unknown) {
+  return () => createPermissionEngine(options as PermissionEngineOptions);
+}
+
+function expectConfigError(options: unknown, message: RegExp) {
+  let caught: unknown;
+  try {
+    create(options)();
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(ConfigurationError);
+  expect((caught as Error).message).toMatch(message);
+  return caught as ConfigurationError;
+}
+
+describe("engine options", () => {
+  it("accepts an empty policy list", () => {
+    expect(create({ policies: [] })).not.toThrow();
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["a string", "policies"],
+    ["an array", []],
+  ])("rejects options that are %s", (_label, options) => {
+    expectConfigError(options, /options object/);
+  });
+
+  it("rejects missing or non-array policies", () => {
+    expectConfigError({}, /"policies" must be an array/);
+    expectConfigError({ policies: "allow-all" }, /"policies" must be an array/);
+    expectConfigError({ policies: { length: 0 } }, /"policies" must be an array/);
+  });
+
+  it("rejects unknown options", () => {
+    expectConfigError({ policies: [], defaultEffect: "allow" }, /Unknown option "defaultEffect"/);
+  });
+
+  it("validates globalResourceTypes", () => {
+    expect(create({ policies: [], globalResourceTypes: ["catalog"] })).not.toThrow();
+    expect(create({ policies: [], globalResourceTypes: undefined })).not.toThrow();
+    expectConfigError({ policies: [], globalResourceTypes: "catalog" }, /globalResourceTypes/);
+    expectConfigError({ policies: [], globalResourceTypes: [""] }, /non-empty strings/);
+    expectConfigError({ policies: [], globalResourceTypes: [1] }, /non-empty strings/);
+  });
+
+  it("ignores inherited options", () => {
+    const options: unknown = Object.create({ policies: [] });
+    expectConfigError(options, /"policies" must be an array/);
+  });
+});
+
+describe("policy validation", () => {
+  it("reports the index and id of the bad policy", () => {
+    const error = expectConfigError(
+      { policies: [policy({ id: "ok" }), policy({ id: "bad", effect: "maybe" as never })] },
+      /Policy "bad" \(index 1\)/,
+    );
+    expect(error.policyIndex).toBe(1);
+    expect(error.policyId).toBe("bad");
+    expect(error.name).toBe("ConfigurationError");
+    expect(error.message.startsWith("agent-fence: ")).toBe(true);
+  });
+
+  it.each([
+    ["null", null],
+    ["a string", "employee.read"],
+    ["an array", ["employee.read"]],
+  ])("rejects a policy that is %s", (_label, value) => {
+    const error = expectConfigError({ policies: [value] }, /index 0 must be an object/);
+    expect(error.policyIndex).toBe(0);
+    expect(error.policyId).toBeUndefined();
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["a number", 7],
+  ])("rejects an id that is %s", (_label, id) => {
+    expectConfigError(
+      { policies: [{ id, action: "a.b", effect: "allow", roles: ["r"] }] },
+      /needs a non-empty string "id"/,
+    );
+  });
+
+  it("rejects duplicate ids", () => {
+    expectConfigError(
+      { policies: [policy({ id: "same" }), policy({ id: "same", action: "employee.update" })] },
+      /duplicate id/,
+    );
+  });
+
+  it.each(["when", "priority", "approval", "condition", "description"])(
+    "rejects the unknown key %s so a restriction never silently does nothing",
+    (key) => {
+      expectConfigError({ policies: [{ ...policy({ id: "p" }), [key]: () => false }] }, /unknown key/);
+    },
+  );
+
+  it.each([
+    ["missing", undefined],
+    ["uppercase", "Employee.read"],
+    ["mid wildcard", "employee.*.read"],
+    ["a number", 1],
+    ["null", null],
+  ])("rejects an action that is %s", (_label, action) => {
+    expectConfigError(
+      { policies: [{ id: "p", action, effect: "allow", roles: ["r"] }] },
+      /invalid action/,
+    );
+  });
+
+  it.each(["", "Allow", "permit", undefined, true])("rejects the effect %j", (effect) => {
+    expectConfigError(
+      { policies: [{ id: "p", action: "a.b", effect, roles: ["r"] }] },
+      /"effect" must be/,
+    );
+  });
+
+  it.each([
+    ["missing", undefined, /"roles" must be/],
+    ["an empty array", [], /"roles" must be/],
+    ["a string other than *", "admin", /"roles" must be/],
+    ["an array with an empty role", ["hr", ""], /non-empty string/],
+    ["an array with a non-string", ["hr", 1], /non-empty string/],
+    ["an array containing *", ["*"], /not inside an array/],
+  ])("rejects roles that are %s", (_label, roles, message) => {
+    expectConfigError({ policies: [{ id: "p", action: "a.b", effect: "allow", roles }] }, message);
+  });
+
+  it("accepts roles: '*'", () => {
+    expect(create({ policies: [policy({ id: "p", roles: "*" })] })).not.toThrow();
+  });
+});
