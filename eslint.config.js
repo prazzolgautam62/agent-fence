@@ -10,7 +10,8 @@ const nodeScriptGlobals = {
 };
 
 export default defineConfig(
-  globalIgnores(["dist/", "coverage/", "**/node_modules/"]),
+  // Examples import the built package, so they are type-checked by `pnpm examples` after the build.
+  globalIgnores(["dist/", "coverage/", "**/node_modules/", "examples/"]),
 
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
