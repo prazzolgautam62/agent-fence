@@ -24,12 +24,49 @@ export interface ParsedRequestData {
   readonly resourceRef: object;
 }
 
+/** Fields validated before a request was rejected, for audit records. */
+export interface KnownFields {
+  action?: string;
+  principalId?: string;
+  principalTenant?: string;
+  resourceType?: string;
+  resourceId?: string;
+}
+
 export type ParsedRequest =
   | ({ readonly ok: true } & ParsedRequestData)
-  | { readonly ok: false; readonly reason: RequestRejection };
+  | { readonly ok: false; readonly reason: RequestRejection; readonly known: Readonly<KnownFields> };
 
-function reject(reason: RequestRejection): ParsedRequest {
-  return { ok: false, reason };
+/** A validated principal, each field read once from own properties. */
+export interface ParsedPrincipal {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly roles: ReadonlySet<string>;
+  readonly roleList: readonly string[];
+  readonly ref: object;
+}
+
+/**
+ * Validates a principal: id, then tenant, then roles. May throw for hostile
+ * getters or proxies.
+ */
+export function parsePrincipal(
+  principal: unknown,
+): ({ readonly ok: true } & ParsedPrincipal) | { readonly ok: false; readonly reason: RequestRejection } {
+  if (!isRecord(principal)) return { ok: false, reason: "missing_principal" };
+  const id = own(principal, "id");
+  if (!isNonEmptyString(id)) return { ok: false, reason: "missing_principal" };
+  const tenantId = own(principal, "tenantId");
+  if (!isNonEmptyString(tenantId)) return { ok: false, reason: "missing_tenant" };
+  const rawRoles = own(principal, "roles");
+  if (!Array.isArray(rawRoles)) return { ok: false, reason: "invalid_request" };
+  const rawRoleList: readonly unknown[] = rawRoles;
+  const roleList: string[] = [];
+  for (const role of rawRoleList) {
+    if (!isNonEmptyString(role)) return { ok: false, reason: "invalid_request" };
+    roleList.push(role);
+  }
+  return { ok: true, id, tenantId, roles: new Set(roleList), roleList, ref: principal };
 }
 
 /**
@@ -48,25 +85,19 @@ function reject(reason: RequestRejection): ParsedRequest {
  * the engine turns that into a deny.
  */
 export function parseRequest(request: unknown, globalResourceTypes: ReadonlySet<string>): ParsedRequest {
+  const known: KnownFields = {};
+  const reject = (reason: RequestRejection): ParsedRequest => ({ ok: false, reason, known });
   if (!isRecord(request)) return reject("invalid_request");
 
   const action = own(request, "action");
   if (!isValidAction(action)) return reject("invalid_request");
+  known.action = action;
 
-  const principal = own(request, "principal");
-  if (!isRecord(principal)) return reject("missing_principal");
-  const principalId = own(principal, "id");
-  if (!isNonEmptyString(principalId)) return reject("missing_principal");
-  const principalTenant = own(principal, "tenantId");
-  if (!isNonEmptyString(principalTenant)) return reject("missing_tenant");
-  const rawRoles = own(principal, "roles");
-  if (!Array.isArray(rawRoles)) return reject("invalid_request");
-  const rawRoleList: readonly unknown[] = rawRoles;
-  const roleList: string[] = [];
-  for (const role of rawRoleList) {
-    if (!isNonEmptyString(role)) return reject("invalid_request");
-    roleList.push(role);
-  }
+  const principal = parsePrincipal(own(request, "principal"));
+  if (!principal.ok) return reject(principal.reason);
+  known.principalId = principal.id;
+  known.principalTenant = principal.tenantId;
+  const principalTenant = principal.tenantId;
 
   const resource = own(request, "resource");
   if (!isRecord(resource)) return reject("invalid_request");
@@ -74,6 +105,8 @@ export function parseRequest(request: unknown, globalResourceTypes: ReadonlySet<
   if (!isNonEmptyString(resourceType)) return reject("invalid_request");
   const resourceId = own(resource, "id");
   if (!isNonEmptyString(resourceId)) return reject("invalid_request");
+  known.resourceType = resourceType;
+  known.resourceId = resourceId;
 
   const rawResourceTenant = own(resource, "tenantId");
   let resourceTenant: string | undefined;
@@ -90,15 +123,15 @@ export function parseRequest(request: unknown, globalResourceTypes: ReadonlySet<
   return {
     ok: true,
     action,
-    roles: new Set(roleList),
-    roleList,
-    principalId,
+    roles: principal.roles,
+    roleList: principal.roleList,
+    principalId: principal.id,
     principalTenant,
     resourceType,
     resourceId,
     resourceTenant,
     requestRef: request,
-    principalRef: principal,
+    principalRef: principal.ref,
     resourceRef: resource,
   };
 }

@@ -17,10 +17,13 @@ import {
   toPublicDecision,
   type Condition,
   type Decision,
+  createGuard,
+  type ExecuteResult,
   type Effect,
   type Policy,
   type ReasonCode,
 } from ${JSON.stringify(pkg.name)};
+import { createMemoryApprovalStore, createMemoryAuditSink, fakePrincipal } from ${JSON.stringify(pkg.name + "/testing")};
 
 const policies: Policy[] = [
   { id: "hr-read", action: "employee.read", effect: "allow", roles: ["hr"] },
@@ -47,6 +50,24 @@ export async function check(): Promise<[Effect, ReasonCode]> {
   });
   const safe: { readonly effect: Effect; readonly reason: ReasonCode } = toPublicDecision(decision);
   return [safe.effect, safe.reason];
+}
+
+export async function guarded(): Promise<ExecuteResult<number>> {
+  const engine = createPermissionEngine({
+    policies: [
+      { id: "pay", action: "payroll.run", effect: "require_approval", roles: ["finance"], approval: { approverRoles: ["cfo"], ttlMs: 60_000 } },
+    ],
+  });
+  const guard = createGuard({ engine, approvals: createMemoryApprovalStore(), audit: createMemoryAuditSink() });
+  return guard.execute({
+    request: {
+      action: "payroll.run",
+      principal: fakePrincipal({ roles: ["finance"] }),
+      resource: { type: "payroll", id: "1", tenantId: "tenant_test" },
+      input: { total: 5 },
+    },
+    run: (input) => input.total,
+  });
 }
 
 export function isConfigError(error: unknown): number | undefined {

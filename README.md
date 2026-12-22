@@ -1,16 +1,16 @@
 # agent-fence
 
-> Typed, deny-by-default authorization and tenant isolation for AI agent tool calls,
-> with payload-bound human approval on the roadmap.
+> Typed, deny-by-default authorization, tenant isolation, and payload-bound human
+> approval for AI agent tool calls.
 
 [![npm version](https://img.shields.io/npm/v/@prazzol/agent-fence.svg)](https://www.npmjs.com/package/@prazzol/agent-fence)
 [![CI](https://github.com/prazzolgautam62/agent-fence/actions/workflows/ci.yml/badge.svg)](https://github.com/prazzolgautam62/agent-fence/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > [!NOTE]
-> **0.x: early release.** Policy evaluation, roles, tenant isolation, conditions, and
-> priorities work and are tested. Durable approvals (0.3) are not built yet. The API may
-> change between minor versions until 1.0.
+> **0.x: early release.** Policy evaluation, roles, tenant isolation, conditions,
+> priorities, durable approvals, guarded execution, and audit events work and are
+> tested. The API may change between minor versions until 1.0.
 
 Not affiliated with the AgentFence security scanner (`agentfence` on npm).
 
@@ -41,7 +41,13 @@ const permissions = createPermissionEngine({
   policies: [
     { id: "hr-read", action: "employee.read", effect: "allow", roles: ["admin", "hr"] },
     { id: "no-delete", action: "employee.delete", effect: "deny", roles: ["employee"] },
-    { id: "payroll", action: "payroll.process", effect: "require_approval", roles: ["finance"] },
+    {
+      id: "payroll",
+      action: "payroll.process",
+      effect: "require_approval",
+      roles: ["finance"],
+      approval: { approverRoles: ["cfo"] },
+    },
   ],
 });
 
@@ -49,7 +55,7 @@ const decision = await permissions.authorize({
   action: "payroll.process",
   principal: { id: "user_123", roles: ["finance"], tenantId: "company_001" }, // from your session
   resource: { type: "payroll", id: "payroll_2026_12", tenantId: "company_001" }, // from your database
-  input: toolArguments, // untrusted model output; never read by the engine
+  input: toolArguments, // untrusted model output; only conditions see it
 });
 // => { effect: "require_approval", reason: "approval_required", policyId: "payroll" }
 
@@ -97,8 +103,37 @@ A condition must return exactly `true` to match. If it returns anything else, th
 or times out, the **whole request is denied** with `policy_error`; a broken condition
 never just skips its policy.
 
-Runnable examples: [basic-typescript](examples/basic-typescript) (roles and tenants) and
-[multi-tenant-saas](examples/multi-tenant-saas) (conditions, priorities, async lookups).
+### Approvals and guarded execution
+
+`createGuard` runs a tool only when it may proceed, turns `require_approval` into a
+durable approval request, and records audit events:
+
+```ts
+import { createGuard } from "@prazzol/agent-fence";
+
+const guard = createGuard({ engine: permissions, approvals: myApprovalStore, audit: myAuditSink });
+
+// Tool handler: re-authorizes, checks the approval, audits, then runs once.
+const result = await guard.execute({ request, approvalId, run: (input) => payroll.process(input) });
+if (result.status === "blocked" && result.decision.reason === "approval_missing") {
+  const created = await guard.requestApproval(request); // => { status: "pending", approvalId, ... }
+}
+
+// Approval UI: the approver comes from your session, never from the model.
+await guard.decideApproval({ approvalId, approver: session.principal, outcome: "approve" });
+```
+
+An approval is bound to a SHA-256 hash of the exact call (policy, tenant, principal,
+action, resource, and canonical JSON input), expires (default 24 hours), and runs once.
+The requester can never approve their own request, approvers need one of the policy's
+`approverRoles` in the same tenant, and `run` receives a frozen copy of exactly the
+input that was approved. If the audit sink fails, nothing runs. You provide the store
+for your database; `@prazzol/agent-fence/testing` has in-memory versions and
+`verifyApprovalStore` to check yours. See [docs/approvals.md](docs/approvals.md).
+
+Runnable examples: [basic-typescript](examples/basic-typescript) (roles and tenants),
+[multi-tenant-saas](examples/multi-tenant-saas) (conditions, priorities, async lookups),
+and [hr-agent](examples/hr-agent) (an agent with approvals, attacks, and an audit log).
 
 ## How decisions are made
 
@@ -128,9 +163,9 @@ Full details, including the reason-code table: [docs/policy-model.md](docs/polic
   The engine reads only own properties of the principal and resource, so prototype
   pollution cannot supply a tenant or role, and conditions get a frozen snapshot that
   cannot change mid-check.
-- **Approval is not execution.** `require_approval` never runs the tool. In 0.3,
-  approvals will be bound to the exact action, resource, tenant, and payload hash,
-  expire, and work only once.
+- **Approval is not execution.** `require_approval` never runs the tool. Approvals are
+  bound to the exact action, resource, tenant, principal, and payload hash, expire, and
+  work only once. Execution re-checks everything immediately before `run`.
 - **Zero runtime dependencies**, web-standard APIs only (Node, Bun, Deno, edge).
 
 ## Roadmap
@@ -139,8 +174,8 @@ Full details, including the reason-code table: [docs/policy-model.md](docs/polic
 |---|---|---|
 | `0.1` | Policy evaluation, RBAC, deny by default, tenant checks, reason codes | Released |
 | `0.2` | Conditions (ABAC), ownership checks, explicit priority | Released |
-| `0.3` | Durable approvals bound to the payload, audit events, guarded execution | Next |
-| `0.4` | MCP and Vercel AI SDK adapters | Planned |
+| `0.3` | Durable approvals bound to the payload, audit events, guarded execution | Released |
+| `0.4` | MCP and Vercel AI SDK adapters | Next |
 
 Details: [PLAN.md](PLAN.md) and the original [design document](docs/design.md).
 

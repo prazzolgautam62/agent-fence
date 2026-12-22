@@ -43,12 +43,17 @@ Bugs in this library that cause a wrong authorization outcome, for example:
 - an approval is reused, outlives its expiry, or authorizes a different payload
 - a denied or pending action reaches the protected executor
 - untrusted tool input changes the trusted principal or resource
+- a requester approves their own request, or an approver from another tenant or without
+  an approver role succeeds
+- a guarded `run` executes although the audit sink failed
 
 ## Out of scope
 
 - Applications that pass untrusted identity or tenant data as the trusted `principal`.
   See the security model in [docs/design.md](docs/design.md).
-- Vulnerabilities in your own authentication, data stores, or tool implementations.
+- Vulnerabilities in your own authentication, data stores, or tool implementations,
+  including an `ApprovalStore` that is not tenant-scoped or not atomic (check it with
+  `verifyApprovalStore`).
 - The `0.0.x` placeholder releases, which deny every request by design.
 - Behavior documented as a known limitation in [docs/policy-model.md](docs/policy-model.md)
   (for example, that pattern specificity does not affect precedence; use `priority`), and

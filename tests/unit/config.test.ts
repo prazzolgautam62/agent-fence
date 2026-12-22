@@ -96,7 +96,7 @@ describe("policy validation", () => {
     );
   });
 
-  it.each(["approval", "condition", "conditions", "description", "effects", "Priority"])(
+  it.each(["rateLimit", "condition", "conditions", "description", "effects", "Priority", "approvals"])(
     "rejects the unknown key %s so a restriction never silently does nothing",
     (key) => {
       expectConfigError({ policies: [{ ...policy({ id: "p" }), [key]: () => false }] }, /unknown key/);

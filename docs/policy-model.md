@@ -1,6 +1,6 @@
 # Policy model
 
-This page describes exactly how agent-fence `0.2.x` reaches a decision. If the code
+This page describes exactly how agent-fence `0.3.x` reaches a decision. If the code
 and this page ever disagree, that is a bug: please report it.
 
 ## Concepts
@@ -26,6 +26,22 @@ and this page ever disagree, that is a bug: please report it.
   when: ({ input }) => amountOf(input) <= 100, // optional condition (sync or async)
 }
 ```
+
+A `require_approval` policy can also say who may approve, and for how long an approval
+stays valid. `createGuard` requires this on every `require_approval` policy:
+
+```ts
+{
+  id: "payroll-needs-cfo",
+  action: "payroll.run",
+  effect: "require_approval",
+  roles: ["finance"],
+  approval: { approverRoles: ["cfo"], ttlMs: 4 * 60 * 60 * 1000 }, // ttlMs default: 24 hours
+}
+```
+
+`approverRoles` must list roles explicitly (`"*"` is not allowed). See
+[approvals.md](approvals.md) for the approval lifecycle.
 
 ### Action names
 
@@ -145,9 +161,12 @@ It rejects:
 - policies that are not objects, or that have a missing, empty, or duplicate `id`
 - invalid action patterns, unknown effects, and invalid `roles`
 - a `priority` that is not an integer, and a `when` that is not a function
+- `approval` on a policy whose effect is not `require_approval`, unknown approval keys,
+  missing, empty, or wildcard `approverRoles`, and a `ttlMs` that is not a positive
+  integer
 - a `conditionTimeoutMs` that is not a number greater than 0 (and at most 2^31 − 1),
   and an `onConditionError` that is not a function
-- **unknown policy keys**, for example `approval` before 0.3
+- **unknown policy keys**, for example a misspelled `priorty`
 
 Rejecting unknown keys is a security feature. Suppose you write a key that a future
 version will support, on a version that does not. If the key were silently ignored, the
@@ -224,6 +243,24 @@ once a deny in the same group has matched.
 | `missing_tenant` | deny |
 | `tenant_mismatch` | deny |
 | `policy_error` | deny (a condition failed; `policyId` names its policy) |
+
+Returned only by a guard (`createGuard`); see [approvals.md](approvals.md):
+
+| Code | Effect |
+|---|---|
+| `allowed_by_approval` | allow |
+| `invalid_input` | deny |
+| `approval_missing` | require_approval |
+| `approval_pending` | require_approval |
+| `approval_expired` | require_approval |
+| `approval_rejected` | deny |
+| `approval_cancelled` | deny |
+| `approval_consumed` | deny |
+| `approval_binding_mismatch` | deny |
+| `approval_not_pending` | deny |
+| `approval_self_forbidden` | deny |
+| `approver_not_authorized` | deny |
+| `audit_failed` | deny |
 
 Reason codes are safe to return to untrusted callers. `policyId` is not: it reveals your
 policy structure. Use `toPublicDecision(decision)` to drop it before replying to the

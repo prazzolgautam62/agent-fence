@@ -4,7 +4,7 @@ import type { ConditionContext, Principal, Resource } from "./types.js";
 import { isRecord, own } from "./util.js";
 
 /** Freezes an object graph in place. Safe on cycles. Map and Set contents stay mutable. */
-function deepFreeze<T>(value: T): T {
+export function deepFreeze<T>(value: T): T {
   if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
   Object.freeze(value);
   for (const key of Reflect.ownKeys(value)) {

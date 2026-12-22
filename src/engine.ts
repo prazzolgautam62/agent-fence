@@ -2,7 +2,7 @@ import { matchesAction } from "./action.js";
 import { runCondition } from "./conditions.js";
 import { compileOptions, type CompiledOptions, type CompiledPolicy } from "./config.js";
 import { ConditionError } from "./errors.js";
-import { parseRequest, type ParsedRequest, type ParsedRequestData } from "./request.js";
+import { parseRequest, type KnownFields, type ParsedRequest, type ParsedRequestData } from "./request.js";
 import { buildConditionContext } from "./snapshot.js";
 import type {
   AuthorizationRequest,
@@ -65,16 +65,36 @@ function report(options: CompiledOptions, error: ConditionError): void {
 /** Thrown internally when the condition context cannot be built. */
 class InvalidContextError extends Error {}
 
-async function evaluate(options: CompiledOptions, request: unknown): Promise<Decision> {
+/** A decision plus the validated request fields, when the request was valid. */
+export interface Evaluation {
+  readonly decision: Decision;
+  readonly data: ParsedRequestData | undefined;
+  /** For rejected requests: the fields that were valid, for audit records. */
+  readonly known: Readonly<KnownFields>;
+}
+
+/**
+ * Validates and evaluates a request. The request is parsed synchronously,
+ * before the first `await`, so later changes by the caller have no effect.
+ */
+export function evaluateRequest(options: CompiledOptions, request: unknown): Promise<Evaluation> {
   let parsed: ParsedRequest;
   try {
     parsed = parseRequest(request, options.globalResourceTypes);
   } catch {
     // Throwing getters or proxies in the request: fail closed.
-    return DENY.invalid_request;
+    return Promise.resolve({ decision: DENY.invalid_request, data: undefined, known: {} });
   }
-  if (!parsed.ok) return DENY[parsed.reason];
+  if (!parsed.ok) return Promise.resolve({ decision: DENY[parsed.reason], data: undefined, known: parsed.known });
+  const data = parsed;
+  return evaluatePolicies(options, data).then(
+    (decision) => ({ decision, data, known: {} }),
+    /* v8 ignore next -- defense in depth; evaluatePolicies() is not expected to reject */
+    () => ({ decision: DENY.policy_error, data, known: {} }),
+  );
+}
 
+async function evaluatePolicies(options: CompiledOptions, parsed: ParsedRequestData): Promise<Decision> {
   // Built at most once, and only if a condition needs it. The first build
   // happens before the first await, so the caller cannot change the request
   // in between.
@@ -142,12 +162,18 @@ async function evaluate(options: CompiledOptions, request: unknown): Promise<Dec
 export function createPermissionEngine(options: PermissionEngineOptions): PermissionEngine {
   const compiled = compileOptions(options);
 
-  return Object.freeze({
+  const engine: PermissionEngine = Object.freeze({
     authorize(request: AuthorizationRequest): Promise<Decision> {
-      return evaluate(compiled, request).catch(
-        /* v8 ignore next -- defense in depth; evaluate() is not expected to reject */
-        () => DENY.policy_error,
-      );
+      return evaluateRequest(compiled, request).then((evaluation) => evaluation.decision);
     },
   });
+  engines.set(engine, compiled);
+  return engine;
+}
+
+const engines = new WeakMap<object, CompiledOptions>();
+
+/** The compiled options of an engine made by {@link createPermissionEngine}. */
+export function compiledOptionsOf(engine: unknown): CompiledOptions | undefined {
+  return typeof engine === "object" && engine !== null ? engines.get(engine) : undefined;
 }

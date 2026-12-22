@@ -58,8 +58,8 @@ describe("public types", () => {
   it("rejects unknown policy keys at compile time too", () => {
     createPermissionEngine({
       policies: [
-        // @ts-expect-error approvals are not supported in this version
-        { id: "p1", action: "a.b", effect: "allow", roles: ["r"], approval: { approverRoles: ["m"] } },
+        // @ts-expect-error rate limits are not supported in this version
+        { id: "p1", action: "a.b", effect: "allow", roles: ["r"], rateLimit: { perMinute: 5 } },
       ],
     });
   });

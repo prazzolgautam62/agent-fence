@@ -12,10 +12,17 @@ export interface CompiledPolicy {
   readonly roles: ReadonlySet<string> | undefined;
   readonly priority: number;
   readonly when: Condition | undefined;
+  /** Set only on `require_approval` policies that configure approvals. */
+  readonly approval: CompiledApproval | undefined;
   /** The decision returned when this policy wins. */
   readonly decision: Decision;
   /** The decision returned when this policy's condition fails. */
   readonly errorDecision: Decision;
+}
+
+export interface CompiledApproval {
+  readonly approverRoles: ReadonlySet<string>;
+  readonly ttlMs: number;
 }
 
 /** Policies that share a priority, split by effect in evaluation order. */
@@ -28,12 +35,14 @@ export interface PriorityGroup {
 export interface CompiledOptions {
   /** Highest priority first. */
   readonly groups: readonly PriorityGroup[];
+  readonly policiesById: ReadonlyMap<string, CompiledPolicy>;
   readonly globalResourceTypes: ReadonlySet<string>;
   readonly conditionTimeoutMs: number;
   readonly onConditionError: NonNullable<PermissionEngineOptions["onConditionError"]> | undefined;
 }
 
 export const DEFAULT_CONDITION_TIMEOUT_MS = 2000;
+export const DEFAULT_APPROVAL_TTL_MS: number = 24 * 60 * 60 * 1000;
 /** The largest delay timers accept in every supported runtime. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -43,7 +52,16 @@ const OPTION_KEYS: ReadonlySet<string> = new Set([
   "conditionTimeoutMs",
   "onConditionError",
 ]);
-const POLICY_KEYS: ReadonlySet<string> = new Set(["id", "action", "effect", "roles", "priority", "when"]);
+const POLICY_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "action",
+  "effect",
+  "roles",
+  "priority",
+  "when",
+  "approval",
+]);
+const APPROVAL_KEYS: ReadonlySet<string> = new Set(["approverRoles", "ttlMs"]);
 const EFFECT_ORDER: readonly Effect[] = ["deny", "require_approval", "allow"];
 const EFFECTS: ReadonlySet<string> = new Set<Effect>(["allow", "deny", "require_approval"]);
 
@@ -92,6 +110,7 @@ export function compileOptions(options: unknown): CompiledOptions {
 
   return Object.freeze({
     groups: groupByPriority(compiled),
+    policiesById: new Map(compiled.map((policy) => [policy.id, policy])),
     globalResourceTypes: compileGlobalResourceTypes(own(options, "globalResourceTypes")),
     conditionTimeoutMs: compileTimeout(own(options, "conditionTimeoutMs")),
     onConditionError: compileErrorHandler(own(options, "onConditionError")),
@@ -196,6 +215,8 @@ function compilePolicy(value: unknown, index: number, seenIds: Set<string>): Com
     throw new ConfigurationError(`${label}: "when" must be a function.`, details);
   }
 
+  const approval = compileApproval(own(value, "approval"), effect, label, details);
+
   return Object.freeze({
     id,
     effect,
@@ -204,9 +225,47 @@ function compilePolicy(value: unknown, index: number, seenIds: Set<string>): Com
     // Normalize -0 so it groups with 0.
     priority: priority === 0 ? 0 : priority,
     when: when as Condition | undefined,
+    approval,
     decision: Object.freeze({ effect, reason: REASON_FOR_EFFECT[effect], policyId: id }),
     errorDecision: Object.freeze({ effect: "deny", reason: "policy_error", policyId: id }),
   });
+}
+
+function compileApproval(
+  value: unknown,
+  effect: Effect,
+  label: string,
+  details: ConfigurationErrorDetails,
+): CompiledApproval | undefined {
+  if (value === undefined) return undefined;
+  if (effect !== "require_approval") {
+    throw new ConfigurationError(`${label}: "approval" is allowed only when effect is "require_approval".`, details);
+  }
+  if (!isRecord(value)) {
+    throw new ConfigurationError(`${label}: "approval" must be an object.`, details);
+  }
+  for (const key of Object.keys(value)) {
+    if (!APPROVAL_KEYS.has(key)) {
+      throw new ConfigurationError(
+        `${label}: unknown approval key "${key}". Supported: ${[...APPROVAL_KEYS].join(", ")}.`,
+        details,
+      );
+    }
+  }
+  const rawApproverRoles = own(value, "approverRoles");
+  if (rawApproverRoles === "*" || (Array.isArray(rawApproverRoles) && rawApproverRoles.includes("*"))) {
+    throw new ConfigurationError(
+      `${label}: "approval.approverRoles" must list roles explicitly; "*" is not allowed.`,
+      details,
+    );
+  }
+  const approverRoles = compileRoleList(rawApproverRoles, label, details, "approval.approverRoles");
+  const rawTtl = own(value, "ttlMs");
+  const ttlMs = rawTtl === undefined ? DEFAULT_APPROVAL_TTL_MS : rawTtl;
+  if (typeof ttlMs !== "number" || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) {
+    throw new ConfigurationError(`${label}: "approval.ttlMs" must be a positive integer.`, details);
+  }
+  return Object.freeze({ approverRoles, ttlMs });
 }
 
 function compileRoles(
@@ -214,10 +273,18 @@ function compileRoles(
   label: string,
   details: ConfigurationErrorDetails,
 ): ReadonlySet<string> | undefined {
-  if (value === "*") return undefined;
+  return value === "*" ? undefined : compileRoleList(value, label, details, "roles");
+}
+
+function compileRoleList(
+  value: unknown,
+  label: string,
+  details: ConfigurationErrorDetails,
+  field: string,
+): ReadonlySet<string> {
   if (!Array.isArray(value) || value.length === 0) {
     throw new ConfigurationError(
-      `${label}: "roles" must be "*" or a non-empty array of role names.`,
+      `${label}: "${field}" must be "*" or a non-empty array of role names.`,
       details,
     );
   }
@@ -229,7 +296,7 @@ function compileRoles(
     }
     if (role === "*") {
       throw new ConfigurationError(
-        `${label}: use roles: "*" (not inside an array) to match any principal.`,
+        `${label}: use ${field}: "*" (not inside an array) to match any principal.`,
         details,
       );
     }

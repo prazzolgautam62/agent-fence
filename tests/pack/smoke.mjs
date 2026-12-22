@@ -8,12 +8,13 @@ const name = JSON.stringify(pkg.name);
 
 const esm = `
 import assert from "node:assert/strict";
-import { ConditionError, ConfigurationError, createPermissionEngine, isOwner, toPublicDecision } from ${name};
+import { ConditionError, ConfigurationError, createGuard, createPermissionEngine, isOwner, toPublicDecision } from ${name};
+import { createMemoryApprovalStore, createMemoryAuditSink, verifyApprovalStore } from ${JSON.stringify(pkg.name + "/testing")};
 
 const engine = createPermissionEngine({
   policies: [
     { id: "hr-read", action: "employee.read", effect: "allow", roles: ["hr"] },
-    { id: "payroll", action: "payroll.process", effect: "require_approval", roles: ["finance"] },
+    { id: "payroll", action: "payroll.process", effect: "require_approval", roles: ["finance"], approval: { approverRoles: ["cfo"] } },
   ],
 });
 const hr = { id: "user_1", tenantId: "tenant_a", roles: ["hr"] };
@@ -66,12 +67,43 @@ assert.deepEqual(await conditional.authorize({ action: "doc.update", principal: 
   policyId: "slow",
 });
 assert.ok(errors[0] instanceof ConditionError && errors[0].failure === "timeout");
+
+// Guarded execution with a payload-bound, single-use approval.
+const approvals = createMemoryApprovalStore();
+const audit = createMemoryAuditSink();
+const guard = createGuard({ engine, approvals, audit });
+const finance = { ...hr, id: "fin_1", roles: ["finance"] };
+const cfo = { ...hr, id: "cfo_1", roles: ["cfo"] };
+const payroll = (input) => ({
+  action: "payroll.process",
+  principal: finance,
+  resource: { type: "payroll", id: "2026_12", tenantId: "tenant_a" },
+  input,
+});
+const created = await guard.requestApproval(payroll({ total: 100 }));
+assert.equal(created.status, "pending");
+assert.equal((await guard.decideApproval({ approvalId: created.approvalId, approver: finance, outcome: "approve" })).decision.reason, "approval_self_forbidden");
+assert.equal((await guard.decideApproval({ approvalId: created.approvalId, approver: cfo, outcome: "approve" })).status, "approved");
+let runs = 0;
+const tampered = await guard.execute({ request: payroll({ total: 999 }), approvalId: created.approvalId, run: () => runs++ });
+assert.equal(tampered.decision.reason, "approval_binding_mismatch");
+const executed = await guard.execute({ request: payroll({ total: 100 }), approvalId: created.approvalId, run: (input) => input.total });
+assert.equal(executed.status, "executed");
+assert.equal(executed.value, 100);
+const replay = await guard.execute({ request: payroll({ total: 100 }), approvalId: created.approvalId, run: () => runs++ });
+assert.equal(replay.decision.reason, "approval_consumed");
+assert.equal(runs, 0);
+assert.ok(audit.events().length > 0 && !JSON.stringify(audit.events()).includes('"total"'));
+await verifyApprovalStore(createMemoryApprovalStore);
 console.log("ESM import: ok");
 `;
 
 const cjs = `
 const assert = require("node:assert/strict");
-const { createPermissionEngine } = require(${name});
+const { createPermissionEngine, createGuard } = require(${name});
+const { createMemoryApprovalStore } = require(${JSON.stringify(pkg.name + "/testing")});
+assert.equal(typeof createGuard, "function");
+assert.equal(typeof createMemoryApprovalStore, "function");
 const engine = createPermissionEngine({
   policies: [{ id: "hr-read", action: "employee.read", effect: "allow", roles: ["hr"] }],
 });

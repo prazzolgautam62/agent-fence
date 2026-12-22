@@ -27,7 +27,25 @@ export type Effect = "allow" | "deny" | "require_approval";
  * | `missing_principal` | deny | The principal or its id is missing. |
  * | `missing_tenant` | deny | The principal's or the resource's tenant is missing. |
  * | `tenant_mismatch` | deny | The resource belongs to another tenant. |
- * | `policy_error` | deny | Evaluation failed unexpectedly. |
+ * | `policy_error` | deny | A condition failed, or evaluation failed unexpectedly. |
+ *
+ * Codes returned only by a guard (`createGuard`: approvals and guarded execution):
+ *
+ * | Code | Effect | Meaning |
+ * |---|---|---|
+ * | `allowed_by_approval` | allow | A valid approval for this exact call was used. |
+ * | `invalid_input` | deny | `input` is not plain JSON data, so it cannot be bound to an approval. |
+ * | `approval_missing` | require_approval | No approval id was given, or none exists in this tenant. |
+ * | `approval_pending` | require_approval | The approval has not been decided yet. |
+ * | `approval_expired` | require_approval | The approval expired. Request a new one. |
+ * | `approval_rejected` | deny | An approver rejected the request. |
+ * | `approval_cancelled` | deny | The approval was cancelled. |
+ * | `approval_consumed` | deny | The approval was already used. Approvals are single-use. |
+ * | `approval_binding_mismatch` | deny | The approval was granted for a different call (input, action, resource, principal, or policy). |
+ * | `approval_not_pending` | deny | The approval was already decided, so it cannot be decided again. |
+ * | `approval_self_forbidden` | deny | The requester cannot approve their own request. |
+ * | `approver_not_authorized` | deny | The approver lacks every approver role of the policy. |
+ * | `audit_failed` | deny | The audit sink failed, so nothing ran. |
  */
 export type ReasonCode =
   | "allowed_by_policy"
@@ -38,7 +56,20 @@ export type ReasonCode =
   | "missing_principal"
   | "missing_tenant"
   | "tenant_mismatch"
-  | "policy_error";
+  | "policy_error"
+  | "allowed_by_approval"
+  | "invalid_input"
+  | "approval_missing"
+  | "approval_pending"
+  | "approval_expired"
+  | "approval_rejected"
+  | "approval_cancelled"
+  | "approval_consumed"
+  | "approval_binding_mismatch"
+  | "approval_not_pending"
+  | "approval_self_forbidden"
+  | "approver_not_authorized"
+  | "audit_failed";
 
 /**
  * The authenticated identity requesting an action.
@@ -115,6 +146,22 @@ export interface Policy {
    *   denies the whole request with `policy_error`.
    */
   readonly when?: Condition;
+  /**
+   * Who may approve requests gated by this policy, and for how long an
+   * approval stays valid. Allowed only on `require_approval` policies, and
+   * required on every one of them when the engine is used with `createGuard`.
+   */
+  readonly approval?: ApprovalSettings;
+}
+
+export interface ApprovalSettings {
+  /**
+   * Roles allowed to approve or reject. An approver needs at least one of
+   * them, must be in the same tenant, and can never be the requester.
+   */
+  readonly approverRoles: readonly string[];
+  /** How long a request stays valid, in milliseconds, from when it is created. Default: 24 hours. */
+  readonly ttlMs?: number;
 }
 
 /**
