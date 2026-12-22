@@ -11,7 +11,7 @@ A prompt is not a security boundary. agent-fence lets your server decide, before
 tool runs, whether **this** user may do **this** action to **this** resource in **this**
 tenant, and makes an approved call run **exactly once, exactly as approved**.
 
-![The HR demo: an AI agent's tool calls allowed, denied, and approved by agent-fence](docs/media/hr-demo.gif)
+![The HR demo: an AI agent's tool calls allowed, denied, and approved by agent-fence](https://raw.githubusercontent.com/prazzolgautam62/agent-fence/main/docs/media/hr-demo.gif)
 
 The [HR demo](examples/hr-demo) above, as a [2-minute video](https://github.com/prazzolgautam62/agent-fence/releases/download/v0.4.0/agent-fence-hr-demo.mp4).
 
@@ -236,6 +236,9 @@ Runnable examples: [basic-typescript](examples/basic-typescript) (roles and tena
 [hr-agent](examples/hr-agent) (an agent with approvals, attacks, and an audit log), and
 [hr-demo](examples/hr-demo) (an HTTP API with an AI SDK agent, two tenants, a manager
 approval queue, and an end-to-end test per boundary).
+
+Articles: [Prompts are not authorization boundaries](https://dev.to/prajwol_gautam/prompts-are-not-authorization-boundaries-2bf5), the first in a series
+on securing AI agent tools.
 
 ## Compatibility
 

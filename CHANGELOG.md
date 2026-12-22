@@ -6,10 +6,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
+Documentation only; the code is the same as 0.4.0.
+
 ### Documentation
 
 - A recording of the HR demo: a GIF at the top of the README, and a 2-minute MP4
-  attached to the v0.4.0 GitHub release.
+  attached to the v0.4.0 GitHub release. The GIF uses an absolute URL so that it also
+  shows on npm.
+- A link to the first article, "Prompts are not authorization boundaries".
 - Article drafts: article 3 shows the tenant-scoped store methods, and article 5 says
   the adapter type tests infer arguments from the options, not from a schema.
 
@@ -184,7 +190,8 @@ Integration tests run them against MCP SDK 1.32 and 2.6 and AI SDK 6.0 and 7.1.
 - `createPermissionEngine()` placeholder. It validates its options and **denies every
   request**. Policy evaluation arrives in 0.1.0.
 
-[Unreleased]: https://github.com/prazzolgautam62/agent-fence/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/prazzolgautam62/agent-fence/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/prazzolgautam62/agent-fence/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/prazzolgautam62/agent-fence/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/prazzolgautam62/agent-fence/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/prazzolgautam62/agent-fence/compare/v0.2.0...v0.3.0

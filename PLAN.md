@@ -547,8 +547,8 @@ The sequence diagram is in the example's README, next to the trust-boundary diag
 `docs/concepts.md`. The recording of `demo.ts` (real output, captioned, about two
 minutes) is `docs/media/hr-demo.gif` in the README, and an MP4 attached to the v0.4.0
 GitHub release. The five articles are in `docs/articles/` and posted to dev.to as
-unpublished drafts in the series "Securing AI agent tools", for the maintainer to
-review and publish.
+drafts in the series "Securing AI agent tools"; article 1 was published on 2026-12-22.
+0.4.1 republished the README to npm with the recording.
 
 ### v1.0.0 gate
 
